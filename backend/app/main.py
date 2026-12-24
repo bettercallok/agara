@@ -14,6 +14,7 @@ from fastapi import FastAPI
 
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
+from app.features.actions.api import router as actions_router
 
 
 @asynccontextmanager
@@ -36,9 +37,10 @@ def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
+app.include_router(actions_router)
+
 # Routers mounted as features are built:
 # - app.features.nudges.api:router
 # - app.features.calls.api:router
 # - app.features.reminders.api:router
-# - app.features.actions.api:router
 # - app.features.chat.api:router
