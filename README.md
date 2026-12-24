@@ -3,8 +3,8 @@
 Agents find the moment, and people just talk. AI Atlas helps you call the family and friends you care
 about. Your agent compares both sides' free time, and the other person only has to tap one.
 
-This is version 1. See the [implementation plan](docs/PLAN.md): FastAPI, Postgres, A2A between agents, and MCP
-for the calendar.
+This is version 1, built with FastAPI, Postgres, A2A between agents, and MCP for the calendar. The
+decisions behind it are in the [implementation plan](docs/PLAN.md).
 
 ## Run it
 
