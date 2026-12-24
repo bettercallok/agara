@@ -1,0 +1,18 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+node_modules/
+dist/
+
+# Logged-in browser sessions and Playwright output
+.auth/
+.playwright-mcp/
+test-results/
+playwright-report/
