@@ -12,6 +12,8 @@ from typing import Any
 
 from app.calendar.freebusy import get_calendar_client
 from app.core.config import get_settings
+from app.core.rhythm import PersonRhythm
+from app.features.nudges import queries as nudge_queries
 from app.features.nudges import service as nudges
 from app.features.reminders import service as reminders
 from app.scheduler.people_provider import get_people_provider
@@ -34,7 +36,17 @@ def run_for_user(user_id: str, now: datetime) -> dict[str, Any]:
     fired = reminders.fire_due_reminders(user_id, fb.slots, now)
 
     people = get_people_provider().for_user(user_id, now)
-    pick = nudges.pick_one(people, fb.slots, now)
+    # Enrich with last_nudged from the nudge store, so the per-person daily
+    # cooldown holds across ticks even when the people provider itself is
+    # stateless (as the mock is, and as Vaishnavi's query will be).
+    enriched: list[PersonRhythm] = []
+    for p in people:
+        stored = nudge_queries.latest_nudged_date_for(user_id, p.person_id)
+        # Store is the source of truth once nudges exist; otherwise we honour
+        # whatever the provider already filled in.
+        last_nudged = stored if stored is not None else p.last_nudged
+        enriched.append(p.model_copy(update={"last_nudged": last_nudged}))
+    pick = nudges.pick_one(enriched, fb.slots, now)
 
     nudge_id: str | None = None
     if pick is not None:
