@@ -1,0 +1,44 @@
+"""
+Minimal app entry so Gauravi's track is runnable today.
+
+Akshat owns the final shape of this file (spine + integrator). He will:
+- add his router mounts (people, invites, board, memories, plans, guest, auth)
+- add CORS / middleware / Sentry on his pass
+- replace the demo auth header with Supabase JWT
+
+For now: starts APScheduler on app startup and mounts routers as they land.
+"""
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.core.config import get_settings
+from app.core.errors import install_error_handlers
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    # Scheduler starts here once scheduler/tick.py lands.
+    app.state.settings = settings
+    try:
+        yield
+    finally:
+        pass
+
+
+app = FastAPI(title="Agara / AI Atlas", lifespan=lifespan)
+install_error_handlers(app)
+
+
+@app.get("/healthz")
+def healthz() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+# Routers mounted as features are built:
+# - app.features.nudges.api:router
+# - app.features.calls.api:router
+# - app.features.reminders.api:router
+# - app.features.actions.api:router
+# - app.features.chat.api:router
