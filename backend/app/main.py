@@ -18,6 +18,7 @@ from app.features.actions.api import router as actions_router
 from app.features.calls.api import router as calls_router
 from app.features.nudges.api import router as nudges_router
 from app.features.reminders.api import router as reminders_router
+from app.scheduler.tick import start_scheduler, stop_scheduler
 
 # Importing reminders.service registers its executor with actions.
 import app.features.reminders.service  # noqa: F401
@@ -26,12 +27,13 @@ import app.features.reminders.service  # noqa: F401
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    # Scheduler starts here once scheduler/tick.py lands.
     app.state.settings = settings
+    scheduler = start_scheduler(settings)
+    app.state.scheduler = scheduler
     try:
         yield
     finally:
-        pass
+        stop_scheduler(scheduler)
 
 
 app = FastAPI(title="Agara / AI Atlas", lifespan=lifespan)
