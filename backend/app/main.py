@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.features.actions.api import router as actions_router
 from app.features.calls.api import router as calls_router
+from app.features.chat.api import router as chat_router
 from app.features.nudges.api import router as nudges_router
 from app.features.reminders.api import router as reminders_router
 from app.scheduler.tick import start_scheduler, stop_scheduler
@@ -49,7 +50,6 @@ app.include_router(actions_router)
 app.include_router(nudges_router)
 app.include_router(calls_router)
 app.include_router(reminders_router)
-
-# Routers mounted as features are built:
+app.include_router(chat_router)
 # - app.features.reminders.api:router
 # - app.features.chat.api:router
