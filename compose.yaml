@@ -1,0 +1,58 @@
+name: agara
+
+x-app: &app
+  build: .
+  image: agara:local
+  env_file: .env
+  environment: &env
+    DATABASE_URL: postgresql+asyncpg://agara:${POSTGRES_PASSWORD:?copy .env.example to .env}@db:5432/agara
+    A2A_BASE_URL: http://api:8000
+    CALENDAR_MCP_URL: http://calendar-mcp:8100/mcp
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agara
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: agara
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U agara]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: alembic upgrade head
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *app
+    ports: ["127.0.0.1:${PORT:-8000}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      start_period: 10s
+
+  # Not published to the host: only our own agents may reach it.
+  calendar-mcp:
+    <<: *app
+    command: python -m agara.cal.server
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    command: python -m agara.worker
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  db:
