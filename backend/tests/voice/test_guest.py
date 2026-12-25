@@ -9,6 +9,7 @@ from app.features.guest.attempts import WrongGuesses
 from app.voice.context import Profile
 from app.voice.errors import TooMany
 from app.voice.logs import install_log_filter
+from app.voice.phone import international
 
 from ..conftest import OM, WEBM, send
 
@@ -58,6 +59,46 @@ def test_a_guest_sees_no_ids_and_no_other_thoughts(om, guest, link):
     assert not [key for key in body.json() if key.endswith("id")]
     assert "private draft" not in body.text
     assert guest.get("/v1/thoughts").status_code == 422  # no login, so no list
+
+
+def test_the_guest_sees_a_number_only_when_the_sender_shares_it(om, guest, context, link):
+    thought_id = om.get("/v1/thoughts").json()[0]["id"]
+    url = f"/v1/thoughts/{thought_id}/link"
+    # There is nothing to share until the profile has a number we are sure of.
+    assert om.patch(url, json={"share_phone": True}).status_code == 422
+
+    context.directory.profiles = {OM: Profile("Om", "en-IN", phone="+91 98765-43210")}
+    assert om.post(url).json()["my_phone"] == "+919876543210"
+    assert guest.get(f"/v1/guest/{link}").json()["from_phone"] is None
+
+    assert om.patch(url, json={"share_phone": True}).status_code == 204
+    assert guest.get(f"/v1/guest/{link}").json()["from_phone"] == "+919876543210"
+    # A preview shows on a locked phone, and the address is passed around.
+    assert "98765" not in guest.get(f"/g/{link}").text and "98765" not in link
+
+    om.patch(url, json={"share_phone": False})
+    assert guest.get(f"/v1/guest/{link}").json()["from_phone"] is None
+
+
+def test_nobody_else_can_share_your_number(om, riya, link):
+    thought_id = om.get("/v1/thoughts").json()[0]["id"]
+    url = f"/v1/thoughts/{thought_id}/link"
+    assert riya.patch(url, json={"share_phone": True}).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "typed, understood",
+    [
+        ("+91 98765 43210", "+919876543210"),
+        ("+1 (415) 555-0100", "+14155550100"),
+        ("98765 43210", None),  # whose country?
+        ("+91 98765 43210;ext=1", None),
+        ("+", None),
+        (None, None),
+    ],
+)
+def test_a_number_is_never_guessed(typed, understood):
+    assert international(typed) == understood
 
 
 def test_only_the_hash_of_a_link_is_kept(context, link):

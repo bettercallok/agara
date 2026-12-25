@@ -12,7 +12,7 @@ from app.voice.context import Context, Owner
 from app.voice.errors import KindError, NotFound
 
 from . import page, service, wording
-from .models import GuestThought, ReplyOut, ShareOut
+from .models import GuestThought, LinkIn, ReplyOut, ShareOut
 
 
 async def slow_down_guessing(request: Request, ctx: Context) -> AsyncIterator[None]:
@@ -49,6 +49,12 @@ async def share_thought(ctx: Context, owner: Owner, thought_id: UUID) -> ShareOu
 async def stop_sharing(ctx: Context, owner: Owner, thought_id: UUID) -> None:
     """Every link to this thought stops working at once."""
     await service.stop_sharing(ctx, owner, thought_id)
+
+
+@owner_router.patch("/{thought_id}/link", status_code=204)
+async def share_phone(ctx: Context, owner: Owner, thought_id: UUID, body: LinkIn) -> None:
+    """Choose whether the guest sees your number and a Call button. Links start without it."""
+    await service.share_phone(ctx, owner, thought_id, body.share_phone)
 
 
 @guest_router.get("/{token}")

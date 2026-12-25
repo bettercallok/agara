@@ -75,8 +75,22 @@ function OpenLetter({ token, initial, load }: OpenLetterProps) {
       >
         <ThoughtContent thought={thought} from={thought.from_name} renew={renew} />
       </Letter>
+      {thought.from_phone && <CallBack name={thought.from_name} phone={thought.from_phone} />}
       <ReplyForm token={token} to={thought.from_name} hasReplied={initial.replied} />
     </main>
+  );
+}
+
+/** Opens her phone's own dialler, so the last step is the call button she already knows. */
+function CallBack({ name, phone }: { name: string; phone: string }) {
+  const words = useWords().guest;
+  return (
+    <section className="stack">
+      <a className="button button--main" href={`tel:${phone}`}>
+        {words.call(name)}
+      </a>
+      <p className="note">{words.callNote}</p>
+    </section>
   );
 }
 

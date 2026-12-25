@@ -11,6 +11,7 @@ from app.features.thoughts import service as thoughts
 from app.features.thoughts.models import Kind, Thought, now
 from app.voice.context import Person, Profile, VoiceContext
 from app.voice.errors import Gone, NotFound, Refused, TooMany
+from app.voice.phone import international
 
 from .models import GuestLink, GuestThought, ShareOut
 from .wording import share_message
@@ -26,6 +27,7 @@ class Opened:
     thought: Thought
     sender: Profile
     person: Person
+    link: GuestLink
 
 
 @dataclass(frozen=True)
@@ -65,7 +67,20 @@ async def share(ctx: VoiceContext, owner_id: UUID, thought_id: UUID) -> ShareOut
         message=message,
         whatsapp_url=f"https://wa.me/?text={quote(message)}",
         expires_at=expires_at,
+        my_phone=await _phone_of(ctx, owner_id),
     )
+
+
+async def share_phone(ctx: VoiceContext, owner_id: UUID, thought_id: UUID, is_shared: bool) -> None:
+    """Let the guest call the sender back, or stop letting them."""
+    await thoughts.get(ctx, owner_id, thought_id)
+    if is_shared and not await _phone_of(ctx, owner_id):
+        raise Refused("Add your phone number to your profile first.")
+    await ctx.guest_links.share_phone(owner_id, thought_id, is_shared)
+
+
+async def _phone_of(ctx: VoiceContext, owner_id: UUID) -> str | None:
+    return international((await ctx.directory.profile(owner_id)).phone)
 
 
 async def stop_sharing(ctx: VoiceContext, owner_id: UUID, thought_id: UUID) -> None:
@@ -85,7 +100,7 @@ async def find(ctx: VoiceContext, token: str) -> Opened:
     person = thought and await ctx.directory.person(link.owner_id, thought.person_id)
     if not thought or not person:
         raise Gone(EXPIRED)
-    return Opened(thought, await ctx.directory.profile(link.owner_id), person)
+    return Opened(thought, await ctx.directory.profile(link.owner_id), person, link)
 
 
 async def open_thought(ctx: VoiceContext, token: str) -> GuestThought:
@@ -95,6 +110,7 @@ async def open_thought(ctx: VoiceContext, token: str) -> GuestThought:
     return GuestThought(
         from_name=opened.sender.name,
         from_photo_url=opened.sender.photo_url,
+        from_phone=international(opened.sender.phone) if opened.link.share_phone else None,
         nickname=opened.person.nickname,
         listener_language=thought.listener_language,
         kind=shown.kind,

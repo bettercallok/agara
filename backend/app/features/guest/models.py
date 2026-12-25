@@ -16,6 +16,8 @@ class GuestLink:
     thought_id: UUID
     expires_at: datetime
     revoked_at: datetime | None = None
+    # The guest may see the sender's number and call them.
+    share_phone: bool = False
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=now)
 
@@ -25,13 +27,21 @@ class ShareOut(BaseModel):
     message: str
     whatsapp_url: str
     expires_at: datetime
+    # The sender's own number, if they have one they could share.
+    my_phone: str | None
+
+
+class LinkIn(BaseModel):
+    share_phone: bool
 
 
 class GuestThought(BaseModel):
-    """All a guest can see. No IDs, no phone numbers, no other thoughts."""
+    """All a guest can see. No IDs, and no other thoughts."""
 
     from_name: str
     from_photo_url: str | None
+    # Only when the sender chose to share it on this link.
+    from_phone: str | None
     nickname: str
     listener_language: str
     kind: Kind

@@ -67,6 +67,8 @@ export const en = {
   sent: {
     title: (name: string) => `Ready for ${name}`,
     body: (name: string) => `Open WhatsApp, pick ${name}, and press send.`,
+    letCall: (name: string) => `Let ${name} call me from this letter`,
+    letCallNote: (phone: string) => `Anyone with the link can see your number, ${phone}.`,
     whatsapp: "Send on WhatsApp",
     copy: "Copy the link",
     copied: "Link copied",
@@ -93,6 +95,8 @@ export const en = {
     tryAgain: "Try again",
     closedTitle: "This letter can't be opened",
     closedBody: "The link has expired or was cancelled. Ask for a new one.",
+    call: (name: string) => `Call ${name}`,
+    callNote: "Your phone will open. Press its call button.",
     replyTitle: (name: string) => `Answer ${name}`,
     replyByVoice: "Reply by voice",
     writeBack: "Write back",

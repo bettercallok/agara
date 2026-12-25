@@ -42,6 +42,8 @@ class Profile:
     language: str
     photo_url: str | None = None
     gender: Gender | None = None
+    # With its country code. A guest sees it only on links where the user chose to share it.
+    phone: str | None = None
 
 
 class Directory(Protocol):

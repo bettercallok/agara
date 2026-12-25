@@ -7,6 +7,7 @@ import { json } from "./media";
 const thought = (changes: Partial<GuestThought> = {}): GuestThought => ({
   from_name: "Om",
   from_photo_url: null,
+  from_phone: null,
   nickname: "Dadi",
   listener_language: "hi-IN",
   kind: "voice",
@@ -44,6 +45,19 @@ test("the real voice comes first, then the words in her language", async () => {
   expect(screen.getByText("मैं घर पहुँच गया").lang).toBe("hi-IN");
   expect(screen.getByText("यह कंप्यूटर की आवाज़ है, Om की नहीं।")).toBeTruthy();
   expect(document.documentElement.lang).toBe("hi-IN");
+});
+
+test("she can call Om in one tap, only when Om shared a number", async () => {
+  serve(() => json(thought()));
+  const { unmount } = show();
+  await screen.findByText("मैं घर पहुँच गया");
+  expect(screen.queryByRole("link")).toBeNull();
+  unmount();
+
+  serve(() => json(thought({ from_phone: "+919876543210" })));
+  show();
+  const call = await screen.findByRole("link", { name: "Om को फ़ोन करें" });
+  expect(call.getAttribute("href")).toBe("tel:+919876543210");
 });
 
 test("a voice opens at once and its words arrive later", async () => {

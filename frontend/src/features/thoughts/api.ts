@@ -22,6 +22,8 @@ export interface Thought extends ThoughtView {
 export interface Share {
   url: string;
   whatsapp_url: string;
+  /** Your own number, if your profile has one you could share. */
+  my_phone: string | null;
 }
 
 const one = (id: string) => `${THOUGHTS_PATH}/${id}`;
@@ -34,6 +36,13 @@ export const listThoughts = (personId: string) =>
 export const shareThought = (id: string) => request<Share>(`${one(id)}/link`, { method: "POST" });
 
 export const stopSharing = (id: string) => request<void>(`${one(id)}/link`, { method: "DELETE" });
+
+export const sharePhone = (id: string, isShared: boolean) =>
+  request<void>(`${one(id)}/link`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ share_phone: isShared }),
+  });
 
 export const tryWordsAgain = (id: string) =>
   request<Thought>(`${one(id)}/words`, { method: "POST" });

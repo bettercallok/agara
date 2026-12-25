@@ -3,8 +3,10 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from .phone import international
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -28,10 +30,19 @@ class VoiceSettings(BaseSettings):
 
     # Fills the demo app with a few thoughts when it starts.
     demo_data: bool = False
+    # Your own number, to try the guest page's Call button. Empty shows no button.
+    demo_phone: str | None = None
 
     guest_link_days: int = 7
     guest_replies_per_link: int = 10
     guest_page: Path = REPO / "frontend" / "dist" / "guest.html"
+
+    @field_validator("demo_phone")
+    @classmethod
+    def _check_phone(cls, number: str | None) -> str | None:
+        if number and not international(number):
+            raise ValueError("write it with its country code, such as +91 and ten digits")
+        return number
 
     @property
     def is_development(self) -> bool:

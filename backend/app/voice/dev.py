@@ -31,6 +31,9 @@ DEMO_CIRCLE = [
 
 
 class DemoDirectory:
+    def __init__(self, phone: str | None = None):
+        self._phone = phone
+
     async def person(self, owner_id: UUID, person_id: UUID) -> Person | None:
         return next((p for p in DEMO_CIRCLE if p.id == person_id), None)
 
@@ -38,7 +41,7 @@ class DemoDirectory:
         return DEMO_CIRCLE
 
     async def profile(self, owner_id: UUID) -> Profile:
-        return Profile(name="Om", language="en-IN")
+        return Profile(name="Om", language="en-IN", phone=self._phone)
 
 
 async def demo_user() -> UUID:
@@ -49,7 +52,7 @@ def create_app(settings: VoiceSettings) -> FastAPI:
     if not settings.is_development:
         raise RuntimeError("This demo has no login. Set APP_ENV=development to run it.")
     pool = _pool(settings)
-    context = build_context(settings, DemoDirectory(), pool)
+    context = build_context(settings, DemoDirectory(settings.demo_phone), pool)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

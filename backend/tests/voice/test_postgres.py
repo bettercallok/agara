@@ -89,6 +89,10 @@ def test_guest_links_are_for_the_server_only(with_pool):
         await PostgresThoughts(pool).add(thought)
         await links.add(link)
         assert await links.find("hash") == link
+        await links.share_phone(RIYA, thought.id, True)
+        assert (await links.find("hash")).share_phone is False
+        await links.share_phone(OM, thought.id, True)
+        assert (await links.find("hash")).share_phone is True
         await links.revoke(RIYA, thought.id)
         assert (await links.find("hash")).revoked_at is None
         await links.revoke(OM, thought.id)

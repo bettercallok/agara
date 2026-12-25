@@ -42,7 +42,7 @@ function serve(routes: Routes) {
   return calls;
 }
 
-const LINK = { url: "https://atlas.test/g/x", whatsapp_url: "https://wa.me/?text=x" };
+const LINK = { url: "https://atlas.test/g/x", whatsapp_url: "https://wa.me/?text=x", my_phone: null };
 const ROUTES: Routes = {
   "GET /v1/thoughts?person_id=dadi": () => json([]),
   "POST /v1/thoughts": () => json(thought(), 201),
@@ -62,6 +62,28 @@ test("a line becomes a WhatsApp link, with a preview of what she will see", asyn
   const link = await screen.findByRole("link", { name: "Send on WhatsApp" });
   expect(link.getAttribute("href")).toBe(LINK.whatsapp_url);
   expect(screen.getByText("मैं घर पहुँच गया").lang).toBe("hi-IN");
+});
+
+test("sharing your number is off until you choose it", async () => {
+  let answer = () => json({}, 503);
+  const calls = serve({
+    ...ROUTES,
+    "POST /v1/thoughts/t1/link": () => json({ ...LINK, my_phone: "+919876543210" }, 201),
+    "PATCH /v1/thoughts/t1/link": () => answer(),
+  });
+  await writeLine();
+  const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: /Let Dadi call me/ });
+  expect(box.checked).toBe(false);
+  expect(calls).not.toContain("PATCH /v1/thoughts/t1/link");
+
+  // A choice that wasn't saved must not look saved.
+  fireEvent.click(box);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(box.checked).toBe(false);
+
+  answer = () => new Response(null, { status: 204 });
+  fireEvent.click(box);
+  await waitFor(() => expect(box.checked).toBe(true));
 });
 
 test("words that failed can be tried again, and the link still works", async () => {

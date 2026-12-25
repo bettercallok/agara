@@ -68,6 +68,8 @@ export const hi: Words = {
   sent: {
     title: (name) => `${name} के लिए तैयार है`,
     body: (name) => `WhatsApp खोलें, ${name} को चुनें और भेज दें।`,
+    letCall: (name) => `${name} इस चिट्ठी से मुझे फ़ोन कर सकें`,
+    letCallNote: (phone) => `जिसके पास लिंक होगा, वह आपका नंबर ${phone} देख सकेगा।`,
     whatsapp: "WhatsApp पर भेजें",
     copy: "लिंक कॉपी करें",
     copied: "लिंक कॉपी हो गया",
@@ -92,6 +94,8 @@ export const hi: Words = {
     tryAgain: "फिर से कोशिश करें",
     closedTitle: "यह चिट्ठी नहीं खुल सकती",
     closedBody: "यह लिंक अब बंद हो चुका है। नया लिंक माँग लीजिए।",
+    call: (name) => `${name} को फ़ोन करें`,
+    callNote: "आपका फ़ोन खुलेगा। वहाँ कॉल का बटन दबाइए।",
     replyTitle: (name) => `${name} को जवाब दीजिए`,
     replyByVoice: "बोलकर जवाब दें",
     writeBack: "लिखकर जवाब दें",
