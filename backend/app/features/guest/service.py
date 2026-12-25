@@ -96,7 +96,7 @@ async def open_thought(ctx: VoiceContext, token: str) -> GuestThought:
         from_name=opened.sender.name,
         from_photo_url=opened.sender.photo_url,
         nickname=opened.person.nickname,
-        language=thought.listener_language,
+        listener_language=thought.listener_language,
         kind=shown.kind,
         voice_url=shown.voice_url,
         duration_ms=shown.duration_ms,

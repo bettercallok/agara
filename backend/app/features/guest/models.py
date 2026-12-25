@@ -33,7 +33,7 @@ class GuestThought(BaseModel):
     from_name: str
     from_photo_url: str | None
     nickname: str
-    language: str
+    listener_language: str
     kind: Kind
     voice_url: str | None
     duration_ms: int | None

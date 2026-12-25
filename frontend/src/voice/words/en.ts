@@ -26,6 +26,16 @@ export const en = {
     failed: "It didn't play. Tap to try again.",
   },
 
+  thought: {
+    listenTo: (name: string) => `Listen to ${name}`,
+    photoFrom: (name: string) => `A photo from ${name}`,
+    inLanguage: (language: string) => `In ${language}`,
+    findingWords: "Writing down the words…",
+    readAloud: "Read it to me",
+    computerVoice: (name: string) => `A computer voice reads this, not ${name}.`,
+    exactWords: (name: string) => `${name}'s exact words`,
+  },
+
   recorder: {
     start: "Start recording",
     stop: "Stop recording",
@@ -37,6 +47,43 @@ export const en = {
     yours: "Your recording",
   },
 
+  compose: {
+    title: (name: string) => `A thought for ${name}`,
+    kinds: { voice: "Voice", photo: "Photo", text: "Write" },
+    choosePhoto: "Choose a photo",
+    changePhoto: "Choose another photo",
+    chosenPhoto: "The photo you chose",
+    caption: "Add a line, if you like",
+    line: (name: string) => `What would you like to tell ${name}?`,
+    prepare: (name: string) => `Get it ready for ${name}`,
+    preparing: "Getting it ready…",
+    failed: "That didn't work. Please try again.",
+    keptTitle: "Saved on this phone",
+    keptBody: "There's no internet right now. We'll get it ready when you're back online.",
+    privacy: (language: string) =>
+      `Sarvam AI writes down your words and carries them into ${language}. Anyone with the link can open this one thought for 7 days.`,
+  },
+
+  sent: {
+    title: (name: string) => `Ready for ${name}`,
+    body: (name: string) => `Open WhatsApp, pick ${name}, and press send.`,
+    whatsapp: "Send on WhatsApp",
+    copy: "Copy the link",
+    copied: "Link copied",
+    preview: (name: string) => `What ${name} will see`,
+    you: "you",
+    noWords: (name: string) =>
+      `We couldn't finish the written words. ${name} can still open what you sent.`,
+    tryAgain: "Try the words again",
+    fix: "Fix the words",
+    fixLabel: "What you said",
+    save: "Save",
+    cancelLink: "Cancel this link",
+    cancelled: "This link no longer works.",
+    another: "Send another thought",
+    replies: (name: string) => `From ${name}`,
+  },
+
   guest: {
     loading: "Opening your letter…",
     offlineTitle: "No connection",
@@ -44,13 +91,6 @@ export const en = {
     tryAgain: "Try again",
     closedTitle: "This letter can't be opened",
     closedBody: "The link has expired or was cancelled. Ask for a new one.",
-    listenTo: (name: string) => `Listen to ${name}`,
-    photoFrom: (name: string) => `A photo from ${name}`,
-    inLanguage: (language: string) => `In ${language}`,
-    findingWords: "Writing down the words…",
-    readAloud: "Read it to me",
-    computerVoice: (name: string) => `A computer voice reads this, not ${name}.`,
-    exactWords: (name: string) => `${name}'s exact words`,
     replyTitle: (name: string) => `Answer ${name}`,
     replyByVoice: "Reply by voice",
     writeBack: "Write back",

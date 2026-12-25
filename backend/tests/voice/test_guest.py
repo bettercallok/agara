@@ -28,7 +28,7 @@ def answer(guest, token, kind="voice", file=WEBM, **fields):
 
 def test_dadi_opens_a_thought_and_answers_without_an_account(om, guest, link, speech):
     seen = guest.get(f"/v1/guest/{link}").json()
-    assert seen["from_name"] == "Om" and seen["language"] == "hi-IN" and not seen["replied"]
+    assert seen["from_name"] == "Om" and seen["listener_language"] == "hi-IN" and not seen["replied"]
     assert guest.get(seen["voice_url"]).content == WEBM
     assert seen["translation"] == "[hi-IN] I reached home" and seen["read_aloud_url"]
 
