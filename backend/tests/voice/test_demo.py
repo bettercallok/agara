@@ -2,11 +2,12 @@ import asyncio
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.voice.demo_data import add_demo_data
-from app.voice.dev import create_app
+from app.voice.dev import DEMO_CIRCLE, create_app
 
-from ..conftest import OM
+from ..conftest import OM, send
 
 
 def test_demo_data_fills_the_screen_once(context):
@@ -34,3 +35,20 @@ def test_the_demo_app_starts_filled(context):
 def test_the_demo_app_refuses_to_run_in_production(context):
     with pytest.raises(RuntimeError):
         create_app(context.settings.model_copy(update={"app_env": "production"}))
+
+
+def test_thoughts_and_links_survive_a_restart(context, database_url):
+    settings = context.settings.model_copy(update={"database_url": SecretStr(database_url)})
+    with TestClient(create_app(settings)) as before:
+        sent = send(before, "text", None, person=DEMO_CIRCLE[0], words="I reached home").json()
+        link = before.post(f"/v1/thoughts/{sent['id']}/link").json()["url"]
+
+    with TestClient(create_app(settings)) as after:
+        assert after.get("/v1/thoughts").json()[0]["words"] == "I reached home"
+        assert after.get(f"/v1/guest/{link.split('/g/')[1]}").json()["words"] == "I reached home"
+
+
+def test_the_demo_app_says_when_the_database_is_behind(context, empty_database_url):
+    settings = context.settings.model_copy(update={"database_url": SecretStr(empty_database_url)})
+    with pytest.raises(RuntimeError, match="app.db.migrate"):
+        create_app(settings)

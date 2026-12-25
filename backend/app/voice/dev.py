@@ -3,15 +3,19 @@
     uv run uvicorn app.voice.dev:app --reload
 
 Signs everyone in as one demo user, so it refuses to start outside development. Set
-DEMO_DATA=true to start with a few thoughts.
+DATABASE_URL to keep thoughts after a restart, and DEMO_DATA=true to start with a few.
 """
 
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from psycopg_pool import AsyncConnectionPool
+
+from app.db.migrate import is_up_to_date
+from app.db.pool import make_pool
 
 from .context import Owner, Person, Profile
 from .demo_data import add_demo_data
@@ -44,13 +48,17 @@ async def demo_user() -> UUID:
 def create_app(settings: VoiceSettings) -> FastAPI:
     if not settings.is_development:
         raise RuntimeError("This demo has no login. Set APP_ENV=development to run it.")
-    context = build_context(settings, DemoDirectory())
+    pool = _pool(settings)
+    context = build_context(settings, DemoDirectory(), pool)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        if settings.demo_data:
-            await add_demo_data(context, DEMO_USER)
-        yield
+        async with pool or nullcontext():
+            if pool:
+                await _add_demo_user(pool)
+            if settings.demo_data:
+                await add_demo_data(context, DEMO_USER)
+            yield
 
     app = FastAPI(title="AI Atlas voice", lifespan=lifespan)
     install_voice(app, context, demo_user)
@@ -63,6 +71,23 @@ def create_app(settings: VoiceSettings) -> FastAPI:
     if built.is_dir():
         app.mount("/", StaticFiles(directory=built))
     return app
+
+
+def _pool(settings: VoiceSettings) -> AsyncConnectionPool | None:
+    if settings.database_url is None:
+        return None
+    url = settings.database_url.get_secret_value()
+    if not is_up_to_date(url):
+        raise RuntimeError("The database is behind. Run: uv run python -m app.db.migrate")
+    return make_pool(url)
+
+
+async def _add_demo_user(pool: AsyncConnectionPool) -> None:
+    """Every thought belongs to a real user, and there is no sign-up here to make one."""
+    async with pool.connection() as db:
+        await db.execute(
+            "insert into auth.users (id) values (%s) on conflict do nothing", (DEMO_USER,)
+        )
 
 
 def __getattr__(name: str) -> FastAPI:

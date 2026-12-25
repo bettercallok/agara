@@ -20,11 +20,28 @@ uv run python -m app.voice.check_sarvam                      # one real call to 
 uv run uvicorn app.voice.dev:app                             # http://localhost:8000/record.html
 ```
 
-This demo keeps everything in memory, so a restart clears it. `DEMO_DATA=true` starts it with a few thoughts, but with a Sarvam key that makes paid calls at every start.
+### Keep thoughts after a restart
+
+Without `DATABASE_URL` the demo keeps everything in memory. With Docker running, this gives it a real Postgres:
+
+```bash
+docker compose up -d --wait db                               # from the repo's top folder
+# in .env: DATABASE_URL=postgresql://postgres:local@localhost:54329/agara
+cd backend && uv run python -m app.db.migrate                # again whenever a migration is added
+```
+
+`docker compose down` stops it and keeps the data. Adding `-v` deletes the data. Voice files stay in `backend/.local/files`.
+
+`DEMO_DATA=true` starts the demo with a few thoughts. With a Sarvam key, that makes paid calls once with a database, and at every start without one.
 
 While editing the frontend, also run `npm run dev` and open <http://localhost:5173/record.html>. Phones only allow the microphone on `https`, so test on the deployed link.
 
-Tests: `uv run pytest` in `backend`, `npm test` in `frontend`. `tests/voice/test_postgres.py` explains how to run the database tests.
+Tests: `uv run pytest` in `backend`, `npm test` in `frontend`. The database tests are skipped unless you give them a database to wipe:
+
+```bash
+docker compose up -d --wait test-db
+TEST_DATABASE_URL=postgresql://postgres:local@localhost:55432/agara_test uv run pytest
+```
 
 ## Plugging it in
 
@@ -35,7 +52,7 @@ context = build_context(get_voice_settings(), directory=directory, pool=pool)
 install_voice(app, context, current_user=current_user)   # current_user returns the user's UUID
 ```
 
-- **Database:** run `thoughts.sql`, then `thoughts_links.sql`. They are proposals for the shared schema, and `thoughts.sql` has the foreign key to add once `people` exists.
+- **Database:** `make_pool(url)` in `app/db/pool.py` gives the pool; open it in the app's `lifespan`, as `app/voice/dev.py` does. `python -m app.db.migrate` runs every file in `db/migrations` once, in number order. It is written for Supabase too, but not tried there yet. The files are proposals for the shared schema, and `0001_thoughts.sql` has the foreign key to add once `people` exists. Use Supabase's direct or session connection.
 - **Frontend:** the route `/thought/new` shows `<RecordScreen person={...} myName={...} />`. Call `setSignedInHeaders` from `voice/http.ts` once with the login header. The guest page is its own entry, `guest.html`.
 - **Deploy:** serve `frontend/dist` from the same host, and set `PUBLIC_URL` to the public `https` address. Set Sarvam's data retention to 0 days in its dashboard before anyone real records.
 

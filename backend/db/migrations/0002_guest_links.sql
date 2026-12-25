@@ -1,4 +1,4 @@
--- Links that open one thought without an account. Run after thoughts.sql.
+-- Links that open one thought without an account. Needs 0001_thoughts.sql.
 -- Proposed by Om. A guest link for plans can add its own nullable target column.
 
 create table guest_links (

@@ -1,20 +1,13 @@
-"""The real migrations, row rules and queries.
-
-Needs an empty throwaway database, because it is wiped first:
-    docker run --rm -d -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:17-alpine
-    TEST_DATABASE_URL=postgresql://postgres:test@localhost:55432/postgres uv run pytest
-"""
+"""The real migrations, row rules and queries. See `database_url` in conftest.py to run these."""
 
 import asyncio
-import os
 from datetime import timedelta
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
 import pytest
-from psycopg_pool import AsyncConnectionPool
 
+from app.db.pool import make_pool
 from app.features.guest.models import GuestLink
 from app.features.guest.queries import PostgresGuestLinks
 from app.features.thoughts.models import Thought, now
@@ -22,30 +15,23 @@ from app.features.thoughts.queries import PostgresThoughts, as_user
 
 from ..conftest import DADI, OM, RIYA
 
-URL = os.environ.get("TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
-
-HERE = Path(__file__).parent
-MIGRATIONS = HERE.parents[1] / "db" / "migrations"
-OURS = ["thoughts.sql", "thoughts_links.sql"]
-
 
 @pytest.fixture(autouse=True)
-def database():
-    with psycopg.connect(URL, autocommit=True) as db:
-        db.execute("drop schema if exists auth, storage, public cascade; create schema public")
-        db.execute((HERE / "supabase_stub.sql").read_text())
-        for name in OURS:
-            db.execute((MIGRATIONS / name).read_text())
+def users(database_url):
+    with psycopg.connect(database_url, autocommit=True) as db:
         db.execute("insert into auth.users values (%s), (%s)", (OM, RIYA))
 
 
-def with_pool(work):
-    async def go():
-        async with AsyncConnectionPool(URL, open=False) as pool:
-            return await work(pool)
+@pytest.fixture
+def with_pool(database_url):
+    def run(work):
+        async def go():
+            async with make_pool(database_url) as pool:
+                await work(pool)
 
-    return asyncio.run(go())
+        asyncio.run(go())
+
+    return run
 
 
 def line(**fields) -> Thought:
@@ -53,7 +39,7 @@ def line(**fields) -> Thought:
     return Thought(**(row | fields))
 
 
-def test_thoughts_round_trip():
+def test_thoughts_round_trip(with_pool):
     thought = line()
     reply = line(from_side="them", reply_to=thought.id)
 
@@ -74,7 +60,7 @@ def test_thoughts_round_trip():
     with_pool(work)
 
 
-def test_row_rules_hold_even_for_a_query_that_forgets_the_owner():
+def test_row_rules_hold_even_for_a_query_that_forgets_the_owner(with_pool):
     thought = line()
 
     async def work(pool):
@@ -94,7 +80,7 @@ def test_row_rules_hold_even_for_a_query_that_forgets_the_owner():
     with_pool(work)
 
 
-def test_guest_links_are_for_the_server_only():
+def test_guest_links_are_for_the_server_only(with_pool):
     thought = line()
     link = GuestLink("hash", OM, thought.id, now() + timedelta(days=7))
 
