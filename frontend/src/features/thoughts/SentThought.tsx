@@ -106,7 +106,7 @@ function ShareLink({ thoughtId, name }: { thoughtId: string; name: string }) {
   return (
     <section className="stack">
       <h1 className="title">{words.sent.title(name)}</h1>
-      <p className="note">{words.sent.body(name)}</p>
+      <p className="note">{share.opens_chat ? words.sent.bodyInChat(name) : words.sent.body(name)}</p>
       {share.my_phone && <SharePhone thoughtId={thoughtId} name={name} phone={share.my_phone} />}
       {/* A plain link, because phones block windows that a script opens. */}
       <a className="button button--main" href={share.whatsapp_url} target="_blank" rel="noreferrer">

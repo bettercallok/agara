@@ -22,6 +22,8 @@ export interface Thought extends ThoughtView {
 export interface Share {
   url: string;
   whatsapp_url: string;
+  /** WhatsApp opens on this person's chat, so there is nobody to pick. */
+  opens_chat: boolean;
   /** Your own number, if your profile has one you could share. */
   my_phone: string | null;
 }

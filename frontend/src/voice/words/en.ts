@@ -49,6 +49,10 @@ export const en = {
 
   compose: {
     title: (name: string) => `A thought for ${name}`,
+    missedTitle: (name: string) => `${name} didn't pick up? Leave a few words.`,
+    couldSay: "You could say:",
+    missedLine: (freeUntil?: string) =>
+      `I just tried to call you. ${freeUntil ? `I'm free till ${freeUntil}. ` : ""}Call me when you can.`,
     kinds: { voice: "Voice", photo: "Photo", text: "Write" },
     choosePhoto: "Choose a photo",
     changePhoto: "Choose another photo",
@@ -69,6 +73,7 @@ export const en = {
     body: (name: string) => `Open WhatsApp, pick ${name}, and press send.`,
     letCall: (name: string) => `Let ${name} call me from this letter`,
     letCallNote: (phone: string) => `Anyone with the link can see your number, ${phone}.`,
+    bodyInChat: (name: string) => `WhatsApp opens on your chat with ${name}. Press send.`,
     whatsapp: "Send on WhatsApp",
     copy: "Copy the link",
     copied: "Link copied",

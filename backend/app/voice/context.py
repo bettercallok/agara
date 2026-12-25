@@ -32,6 +32,8 @@ class Person:
     language: str
     # As the person set it, and never guessed from a name. Without it, Mayura picks one.
     gender: Gender | None = None
+    # Their WhatsApp number with its country code, if known. Links then open on their chat.
+    whatsapp_phone: str | None = None
 
 
 @dataclass(frozen=True)

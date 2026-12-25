@@ -62,10 +62,12 @@ async def share(ctx: VoiceContext, owner_id: UUID, thought_id: UUID) -> ShareOut
 
     url = f"{ctx.settings.public_url.rstrip('/')}/g/{token}"
     message = share_message(person, url)
+    phone = international(person.whatsapp_phone)
     return ShareOut(
         url=url,
         message=message,
-        whatsapp_url=f"https://wa.me/?text={quote(message)}",
+        whatsapp_url=whatsapp_link(message, phone),
+        opens_chat=phone is not None,
         expires_at=expires_at,
         my_phone=await _phone_of(ctx, owner_id),
     )
@@ -81,6 +83,11 @@ async def share_phone(ctx: VoiceContext, owner_id: UUID, thought_id: UUID, is_sh
 
 async def _phone_of(ctx: VoiceContext, owner_id: UUID) -> str | None:
     return international((await ctx.directory.profile(owner_id)).phone)
+
+
+def whatsapp_link(message: str, phone: str | None = None) -> str:
+    """Opens WhatsApp with the message filled in: on this number's chat, or to pick one."""
+    return f"https://wa.me/{(phone or '').removeprefix('+')}?text={quote(message)}"
 
 
 async def stop_sharing(ctx: VoiceContext, owner_id: UUID, thought_id: UUID) -> None:

@@ -56,10 +56,16 @@ install_voice(app, context, current_user=current_user)   # current_user returns 
 - **Frontend:** the route `/thought/new` shows `<RecordScreen person={...} myName={...} />`. Call `setSignedInHeaders` from `voice/http.ts` once with the login header. The guest page is its own entry, `guest.html`.
 - **Deploy:** serve `frontend/dist` from the same host, and set `PUBLIC_URL` to the public `https` address. Set Sarvam's data retention to 0 days in its dashboard before anyone real records.
 
-**Vaishnavi, people.** `directory` is a small class with `person`, `people` and `profile` (see `Directory` in `app/voice/context.py`). Please ask for `gender` on both the profile and the person, as an optional choice: Hindi verbs change with the speaker, and Mayura picks one if we don't say. `<Replies person={...} myName={...} />` shows what someone sent back, for the person screen.
+**Vaishnavi, people.** Two optional phone numbers, both with their country code (`+91…`; a number without one is ignored, not guessed):
 
-**Gauravi, agent.**
+- `Profile.phone`, the user's own number. With it, the sender can tick "Let Dadi call me", and her page shows a Call button.
+- `Person.whatsapp_phone`, if they use WhatsApp. With it, "Send on WhatsApp" opens on their chat, so there is nobody to pick.
 
+`directory` is a small class with `person`, `people` and `profile` (see `Directory` in `app/voice/context.py`). Please ask for `gender` on both the profile and the person, as an optional choice: Hindi verbs change with the speaker, and Mayura picks one if we don't say. `<Replies person={...} myName={...} />` shows what someone sent back, for the person screen.
+
+**Gauravi, calls and agent.**
+
+- **Nobody answered:** open `<RecordScreen person={...} myName={...} missedCall={{ freeUntil }} />`. It suggests a line to say, such as "I'm free till 9 pm. Call me when you can." `freeUntil` is a `Date`, and optional.
 - **Dadi's free time (flow F):** add a function to `context.on_reply`. It gets each reply once its words are written, ready for the Reply reader.
 - **MCP `connect` server:** has `list_circle` and `send_thought`. Give it the actions table as `Approvals`, and approve a confirm card with `send_thought_details(...)`.
 
@@ -67,6 +73,12 @@ install_voice(app, context, current_user=current_user)   # current_user returns 
 server = build_connect_server(context, approvals, ToolTokens(signing_key))
 app.mount("/mcp/connect", connect_app(server, public_url))   # and run server.session_manager.run() in lifespan
 ```
+
+## Privacy of phone numbers
+
+- The sender's number is off for every new link, and the sender ticks it on. Anyone holding that link can then see it, and the screen says so.
+- It is never in the link, the WhatsApp preview or the request log. Cancelling the link hides it.
+- The `connect` MCP server never returns anyone's number.
 
 ## Where this differs from the documents
 

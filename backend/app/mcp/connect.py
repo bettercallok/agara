@@ -69,7 +69,11 @@ def build_connect_server(ctx: VoiceContext, approvals: Approvals, tokens: ToolTo
             share = await guest.share(ctx, owner_id, content_id)
         except KindError as error:
             raise ToolError(str(error)) from None
-        return {"thought_id": str(content_id), "whatsapp_url": share.whatsapp_url}
+        # The agent reads this, so it gets the link that does not hold the person's number.
+        return {
+            "thought_id": str(content_id),
+            "whatsapp_url": guest.whatsapp_link(share.message),
+        }
 
     return server
 

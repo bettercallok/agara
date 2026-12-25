@@ -42,7 +42,7 @@ function serve(routes: Routes) {
   return calls;
 }
 
-const LINK = { url: "https://atlas.test/g/x", whatsapp_url: "https://wa.me/?text=x", my_phone: null };
+const LINK = { url: "https://atlas.test/g/x", whatsapp_url: "https://wa.me/?text=x", my_phone: null, opens_chat: false };
 const ROUTES: Routes = {
   "GET /v1/thoughts?person_id=dadi": () => json([]),
   "POST /v1/thoughts": () => json(thought(), 201),
@@ -62,6 +62,27 @@ test("a line becomes a WhatsApp link, with a preview of what she will see", asyn
   const link = await screen.findByRole("link", { name: "Send on WhatsApp" });
   expect(link.getAttribute("href")).toBe(LINK.whatsapp_url);
   expect(screen.getByText("मैं घर पहुँच गया").lang).toBe("hi-IN");
+});
+
+test("after a missed call there is something ready to say, and nothing to type", async () => {
+  serve({
+    ...ROUTES,
+    "POST /v1/thoughts/t1/link": () => json({ ...LINK, opens_chat: true }, 201),
+  });
+  const freeUntil = new Date(2026, 11, 27, 21);
+  render(<RecordScreen person={DADI} myName="Om" missedCall={{ freeUntil }} />);
+  expect(screen.getByRole("heading").textContent).toBe("Dadi didn't pick up? Leave a few words.");
+  const line = "I just tried to call you. I'm free till 9 pm. Call me when you can.";
+  expect(screen.getByText(line)).toBeTruthy();
+
+  fireEvent.click(screen.getByLabelText("Write"));
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(line);
+  fireEvent.click(screen.getByRole("button", { name: "Get it ready for Dadi" }));
+  expect(await screen.findByText("WhatsApp opens on your chat with Dadi. Press send.")).toBeTruthy();
+
+  // The next thought has nothing to do with the call.
+  fireEvent.click(screen.getByRole("button", { name: "Send another thought" }));
+  expect(screen.getByRole("heading").textContent).toBe("A thought for Dadi");
 });
 
 test("sharing your number is off until you choose it", async () => {

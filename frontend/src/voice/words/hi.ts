@@ -50,6 +50,10 @@ export const hi: Words = {
 
   compose: {
     title: (name) => `${name} के लिए`,
+    missedTitle: (name) => `${name} ने फ़ोन नहीं उठाया? दो बातें छोड़ दीजिए।`,
+    couldSay: "आप कह सकते हैं:",
+    missedLine: (freeUntil) =>
+      `मैंने अभी आपको फ़ोन किया था। ${freeUntil ? `मैं ${freeUntil} तक फ़्री हूँ। ` : ""}जब समय मिले, फ़ोन कीजिए।`,
     kinds: { voice: "आवाज़", photo: "फ़ोटो", text: "लिखें" },
     choosePhoto: "फ़ोटो चुनें",
     changePhoto: "दूसरी फ़ोटो चुनें",
@@ -70,6 +74,7 @@ export const hi: Words = {
     body: (name) => `WhatsApp खोलें, ${name} को चुनें और भेज दें।`,
     letCall: (name) => `${name} इस चिट्ठी से मुझे फ़ोन कर सकें`,
     letCallNote: (phone) => `जिसके पास लिंक होगा, वह आपका नंबर ${phone} देख सकेगा।`,
+    bodyInChat: (name) => `WhatsApp में ${name} की चैट खुलेगी। बस भेज दीजिए।`,
     whatsapp: "WhatsApp पर भेजें",
     copy: "लिंक कॉपी करें",
     copied: "लिंक कॉपी हो गया",

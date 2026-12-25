@@ -11,7 +11,7 @@ from app.voice.errors import TooMany
 from app.voice.logs import install_log_filter
 from app.voice.phone import international
 
-from ..conftest import OM, WEBM, send
+from ..conftest import DADI, OM, WEBM, send
 
 
 @pytest.fixture
@@ -183,6 +183,19 @@ def test_share_message_is_in_her_language(om):
     assert share["message"].startswith("Dadi, यह आपके लिए है")
     assert share["whatsapp_url"].startswith("https://wa.me/?text=Dadi%2C%20")
     assert om.get(f"/v1/thoughts/{thought_id}").json()["sent_at"]
+
+
+def test_whatsapp_opens_on_her_chat_when_her_number_is_known(om, context):
+    context.directory.circles = {OM: [replace(DADI, whatsapp_phone="+91 98765 43210")]}
+    url = f"/v1/thoughts/{send(om, 'text', None, words='hi').json()['id']}/link"
+    share = om.post(url).json()
+    assert share["whatsapp_url"].startswith("https://wa.me/919876543210?text=Dadi%2C%20")
+    assert share["opens_chat"] is True
+
+    # A number we are not sure of is left out, so Om picks the chat.
+    context.directory.circles = {OM: [replace(DADI, whatsapp_phone="98765 43210")]}
+    share = om.post(url).json()
+    assert share["whatsapp_url"].startswith("https://wa.me/?text=") and not share["opens_chat"]
 
 
 def test_old_guesses_are_forgotten():

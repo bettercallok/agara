@@ -26,6 +26,8 @@ class ShareOut(BaseModel):
     url: str
     message: str
     whatsapp_url: str
+    # WhatsApp opens on this person's chat, so there is nobody to pick.
+    opens_chat: bool
     expires_at: datetime
     # The sender's own number, if they have one they could share.
     my_phone: str | None
