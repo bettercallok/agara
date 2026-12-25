@@ -13,6 +13,7 @@ from app.features.guest.queries import MemoryGuestLinks, PostgresGuestLinks
 from app.features.thoughts import api as thoughts_api
 from app.features.thoughts.queries import MemoryThoughts, PostgresThoughts
 
+from .budget import DailyLimit, MemorySpend, PostgresSpend
 from .context import Directory, VoiceContext, signed_in_user
 from .errors import NotFound, install_errors
 from .files import Files, LocalFiles, SupabaseFiles, mime_of
@@ -30,7 +31,7 @@ def build_context(
         raise RuntimeError("Voice needs a database pool outside development.")
     return VoiceContext(
         settings=settings,
-        speech=_speech(settings),
+        speech=_speech(settings, pool),
         files=_files(settings),
         thoughts=PostgresThoughts(pool) if pool else MemoryThoughts(),
         guest_links=PostgresGuestLinks(pool) if pool else MemoryGuestLinks(),
@@ -54,11 +55,14 @@ def install_voice(
         _serve_local_files(app, context.files)
 
 
-def _speech(settings: VoiceSettings) -> Speech | None:
+def _speech(settings: VoiceSettings, pool: AsyncConnectionPool | None) -> Speech | None:
     if not settings.sarvam_api_key:
         return None
     return Sarvam(
-        settings.sarvam_api_key.get_secret_value(), settings.sarvam_base_url, settings.sarvam_voice
+        settings.sarvam_api_key.get_secret_value(),
+        settings.sarvam_base_url,
+        settings.sarvam_voice,
+        DailyLimit(PostgresSpend(pool) if pool else MemorySpend(), settings.sarvam_daily_rupees),
     )
 
 

@@ -21,6 +21,8 @@ class VoiceSettings(BaseSettings):
     sarvam_base_url: str = "https://api.sarvam.ai"
     # Bulbul voices differ per model, so an empty value means "Sarvam's default".
     sarvam_voice: str | None = None
+    # The most we spend on Sarvam in one day. A thought costs about 2 rupees.
+    sarvam_daily_rupees: int = 50
 
     database_url: SecretStr | None = None
     supabase_url: str | None = None

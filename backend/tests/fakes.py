@@ -28,3 +28,19 @@ class FakeSpeech:
     @property
     def steps(self):
         return [call[0] for call in self.calls]
+
+
+class FakeReader:
+    """Stands in for the AI that understands sentences. It fills in what the test tells it to."""
+
+    def __init__(self):
+        self.filled: dict = {}
+        self.asked: list[str] = []
+        self.problem: str | None = None
+
+    async def fill_in(self, form, instructions, said):
+        self.asked.append(said)
+        if self.problem:
+            raise SpeechError(self.problem)
+        usual = {"intent": "find_moment", "day": "any", "part": "any", "is_new_request": True}
+        return usual | self.filled
