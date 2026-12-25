@@ -107,8 +107,8 @@ export const en = {
   chat: {
     title: "Your agent",
     hello: "Who would you like to talk to?",
-    helloBody: "Type it or say it, in any language. For example:",
-    examples: ["I want to talk to Riya this week", "Dadi se Sunday ko baat karni hai"],
+    helloBody: "I can also remind you of things, and check your calendar. Type it or say it, in any language. For example:",
+    examples: ["I want to talk to Riya this week", "Dadi se Sunday ko baat karni hai", "Remind me to call Dadi tomorrow at 6 pm", "What's on my calendar tomorrow?"],
     placeholder: "Type or speak…",
     message: "Your message",
     send: "Send",
@@ -164,8 +164,32 @@ export const en = {
     noNumber: (name: string) => `Add ${name}'s phone number to call from here.`,
     noTimes: (name: string) =>
       `I couldn't find a time with ${name} then. I only offer times between 8 am and 10 pm, outside your quiet hours. Try another day or hour.`,
-    help: "I can find a time to talk to someone, send them a thought, or help you call them now.",
-    nobodyYet: "Add someone you love first. Then tell me when you'd like to talk.",
+    helpFor: {
+      not_understood:
+        "I can find a time to talk to someone, send them a thought, set a reminder, or check your calendar.",
+      nobody_yet:
+        "You haven't added anyone yet, so I can't ask them for a time. I can still set reminders and check your calendar.",
+      time_passed: "That time has already passed. Tell me again with a later time.",
+      not_heard: "I couldn't make out the words. Please say it again, or type it.",
+      no_answer: "I'm having trouble understanding right now. Please try again in a minute.",
+      daily_limit: "I can't read messages any more today. Please try again tomorrow.",
+    },
+    reminderKept: "I'll remind you",
+    reminderDue: "Reminder",
+    reminderDone: "Done",
+    reminderRemoved: "Reminder removed",
+    reminderNoTime: "It's on your list. To be reminded, tell me when.",
+    markDone: "Done",
+    markDoneOf: (what: string) => `Done: ${what}`,
+    removeReminder: "Remove",
+    yourReminders: "Your reminders",
+    noReminders: "You have no reminders.",
+    nothingPlanned: (when: string) => `Nothing in your calendar: ${when}`,
+    busy: "Busy",
+    allDay: "All day",
+    calendarOff: "I can't see your calendar yet.",
+    connectCalendar: "Connect it in Settings",
+    calendarDown: "I can't reach Google Calendar right now. Please try again in a minute.",
   },
 
   guest: {

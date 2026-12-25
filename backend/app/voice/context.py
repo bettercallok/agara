@@ -20,11 +20,13 @@ from .settings import VoiceSettings
 
 if TYPE_CHECKING:
     from app.agent.understand import Reader
+    from app.calendar.events import CalendarEvent
     from app.features.chat.queries import ChatStore
     from app.features.guest.attempts import WrongGuesses
     from app.features.guest.queries import GuestLinkStore
     from app.features.moments.models import Moment, Window
     from app.features.moments.queries import MomentStore
+    from app.features.reminders.store import ReminderStore
     from app.features.thoughts.models import Thought
     from app.features.thoughts.queries import ThoughtStore
 
@@ -76,7 +78,7 @@ class Directory(Protocol):
 
 
 class Calendars(Protocol):
-    """Both people's calendars. Nothing here says what somebody is busy with."""
+    """Both people's calendars. Nobody learns what the other person is busy with."""
 
     async def free(self, user_id: UUID, windows: "list[Window]") -> "list[Window]":
         """The parts of these windows when the user is free. All of them, for someone who has not
@@ -84,6 +86,10 @@ class Calendars(Protocol):
 
     async def book(self, moment: "Moment") -> str | None:
         """Add an agreed moment to the calendars. Returns its Meet link, if it has one."""
+
+    async def events(self, user_id: UUID, span: "Window") -> "list[CalendarEvent] | None":
+        """What is in this person's own calendar, and only ever shown to them. None if they have
+        not connected one."""
 
 
 class NoCalendars:
@@ -93,6 +99,9 @@ class NoCalendars:
         return windows
 
     async def book(self, moment):
+        return None
+
+    async def events(self, user_id, span):
         return None
 
 
@@ -112,6 +121,7 @@ class VoiceContext:
     wrong_guesses: "WrongGuesses"
     moments: "MomentStore"
     chat: "ChatStore"
+    reminders: "ReminderStore"
     directory: Directory
     calendars: Calendars = field(default_factory=NoCalendars)
     # Called once a guest's reply has its written words, for example to read a time from it.

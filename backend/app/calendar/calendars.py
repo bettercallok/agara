@@ -12,10 +12,11 @@ Three concrete implementations:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 from typing import Awaitable, Callable, Protocol
 from uuid import UUID
 
+from app.calendar.events import CalendarEvent
 from app.calendar.freebusy import get_calendar_client
 from app.features.moments.models import Moment, Window
 
@@ -28,6 +29,7 @@ from app.features.moments.models import Moment, Window
 class Calendars(Protocol):
     async def free(self, user_id: UUID, windows: list[Window]) -> list[Window]: ...
     async def book(self, moment: Moment) -> str | None: ...
+    async def events(self, user_id: UUID, span: Window) -> list[CalendarEvent] | None: ...
 
 
 # --- No calendar: everyone is free, no Meet link ----------------------------
@@ -38,6 +40,9 @@ class NoCalendars:
         return windows
 
     async def book(self, moment: Moment) -> str | None:
+        return None
+
+    async def events(self, user_id: UUID, span: Window) -> list[CalendarEvent] | None:
         return None
 
 
@@ -67,11 +72,15 @@ class MockCalendars:
         # The mock does not generate a Meet link; the asker pastes one (SRS).
         return None
 
+    async def events(self, user_id: UUID, span: Window) -> list[CalendarEvent] | None:
+        return None
+
 
 # --- Google: real API calls -------------------------------------------------
 TokenProvider = Callable[[UUID], Awaitable[str | None]]
 
 GOOGLE_API = "https://www.googleapis.com"
+MOST_EVENTS = 20
 
 
 @dataclass
@@ -127,6 +136,11 @@ class GoogleCalendars:
             conference_request_id=str(moment.id),
         )
 
+    async def events(self, user_id: UUID, span: Window) -> list[CalendarEvent] | None:
+        """What is in their own calendar, soonest first. None if none is connected."""
+        token = await self.token_provider(user_id)
+        return None if token is None else await _list_events(token, span)
+
 
 async def _no_email(_user_id: UUID) -> str | None:
     return None
@@ -158,6 +172,49 @@ async def _freebusy(token: str, lo: datetime, hi: datetime) -> list[Window]:
         )
         for b in busy
     ]
+
+
+async def _list_events(token: str, span: Window) -> list[CalendarEvent]:
+    import httpx
+
+    params = {
+        "timeMin": span.start.isoformat(),
+        "timeMax": span.end.isoformat(),
+        "singleEvents": "true",  # each day of a weekly event on its own
+        "orderBy": "startTime",
+        "maxResults": str(MOST_EVENTS),
+    }
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        r = await client.get(
+            f"{GOOGLE_API}/calendar/v3/calendars/primary/events",
+            headers={"Authorization": f"Bearer {token}"},
+            params=params,
+        )
+        r.raise_for_status()
+        items = r.json().get("items", [])
+    return [_event(item, span.start.tzinfo) for item in items if not _was_declined(item)]
+
+
+def _was_declined(item: dict) -> bool:
+    return any(
+        guest.get("self") and guest.get("responseStatus") == "declined"
+        for guest in item.get("attendees", [])
+    )
+
+
+def _event(item: dict, zone: tzinfo | None) -> CalendarEvent:
+    def read(edge: dict) -> datetime:
+        if "dateTime" in edge:
+            return datetime.fromisoformat(edge["dateTime"])
+        # A whole day has a date and no time zone, so it is that day where the person is.
+        return datetime.fromisoformat(edge["date"]).replace(tzinfo=zone)
+
+    return CalendarEvent(
+        title=item.get("summary", ""),
+        start=read(item["start"]),
+        end=read(item["end"]),
+        all_day="date" in item["start"],
+    )
 
 
 async def _insert_event(

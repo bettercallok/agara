@@ -17,7 +17,9 @@ from app.voice.context import Person
 from .relatives import are_different
 from .times import Day, Part, When
 
-Intent = Literal["find_moment", "send_thought", "start_now", "something_else"]
+# What the form below can hold. `errands.py` reads the others.
+TalkIntent = Literal["find_moment", "send_thought", "start_now", "something_else"]
+Intent = Literal[TalkIntent, "remind", "see_reminders", "see_calendar"]
 By = Literal["phone", "video"]
 
 # The AI mixes up "kal" and "parso" now and then, so these words are settled in code.
@@ -53,6 +55,12 @@ class Request(BaseModel):
     words_to_send: str | None = None
     # The first voice note of this request, which can go along with it.
     voice_id: UUID | None = None
+    # What to remind them of, in their words.
+    remind_of: str | None = None
+    # "In ten minutes", counted from when they said it.
+    in_minutes: int | None = None
+    # A reminder that is on their list already and has no time yet, which these words may give it.
+    reminder_id: UUID | None = None
 
 
 async def understand(
@@ -148,7 +156,7 @@ def _form(people: list[Person]) -> dict[str, Any]:
 
     text = {"type": ["string", "null"]}
     fields = {
-        "intent": one_of(Intent),
+        "intent": one_of(TalkIntent),
         # Before `person`, so that it hears the name first and matches it second.
         "name_said": text,
         "person": {"enum": [*dict.fromkeys(person.nickname for person in people), NOBODY]},
@@ -197,33 +205,33 @@ def as_form(request: Request, people: list[Person]) -> dict[str, Any]:
 
 def _checked(filled: dict[str, Any], said: str, people: list[Person], now: datetime) -> Request:
     """Keep only what can be true. A field that makes no sense is left empty, never repaired."""
-    name_said = _text(filled.get("name_said"))
+    name_said = text_of(filled.get("name_said"))
     named = [p for p in people if p.nickname.casefold() == str(filled.get("person")).casefold()]
     # Two people with one nickname means asking which. So does a person nobody named.
     is_sure = name_said and len(named) == 1 and not are_different(name_said, named[0].nickname)
-    intent = _choice(Intent, filled.get("intent"), "something_else")
+    intent = one_of_kind(TalkIntent, filled.get("intent"), "something_else")
     return Request(
         intent=intent,
         person_id=named[0].id if is_sure else None,
         name_said=name_said,
         minutes=_minutes(filled.get("minutes")),
-        by=_choice(By, filled.get("by"), None),
+        by=one_of_kind(By, filled.get("by"), None),
         # Only a time to talk has a day.
-        when=_when(filled, said, now.date()) if intent == "find_moment" else When(),
-        words_to_send=_only_their_words(_text(filled.get("words_to_send")), said),
+        when=when_of(filled, said, now.date()) if intent == "find_moment" else When(),
+        words_to_send=only_their_words(text_of(filled.get("words_to_send")), said),
     )
 
 
-def _when(filled: dict[str, Any], said: str, today: date) -> When:
+def when_of(filled: dict[str, Any], said: str, today: date) -> When:
     at, after, before = (_clock(filled.get(name)) for name in ("at", "after", "before"))
     if at in (after, before):
         # "Before 11" is a limit, and not also a time to start.
         at = None
     return When(
-        day=_near_day_said(_choice(Day, filled.get("day"), "any"), said),
+        day=_near_day_said(one_of_kind(Day, filled.get("day"), "any"), said),
         on=_date(filled.get("date"), today),
         # "7:15 in the evening" is a time already, so the evening adds nothing.
-        part="any" if at or after else _choice(Part, filled.get("part"), "any"),
+        part="any" if at or after else one_of_kind(Part, filled.get("part"), "any"),
         at=at,
         after=after,
         before=before,
@@ -236,11 +244,11 @@ def _near_day_said(day: Day, said: str) -> Day:
     return named[0] if day in NEAR_DAYS and len(named) == 1 else day
 
 
-def _choice(kind: Any, value: Any, otherwise: Any) -> Any:
+def one_of_kind(kind: Any, value: Any, otherwise: Any) -> Any:
     return value if value in get_args(kind) else otherwise
 
 
-def _text(value: Any) -> str | None:
+def text_of(value: Any) -> str | None:
     return (value.strip() or None) if isinstance(value, str) else None
 
 
@@ -261,7 +269,7 @@ def _date(value: Any, today: date) -> date | None:
     return named if today <= named <= today + timedelta(days=MAX_DAYS_AHEAD) else None
 
 
-def _only_their_words(words: str | None, said: str) -> str | None:
+def only_their_words(words: str | None, said: str) -> str | None:
     """Nothing the AI added may ever be sent in someone's name."""
     if words is None:
         return None

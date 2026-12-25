@@ -39,7 +39,9 @@ class FakeReader:
         self.problem: str | None = None
 
     async def fill_in(self, form, instructions, said):
-        self.asked.append(said)
+        # Each message is read with two forms at once. This is the one for talking to people.
+        if "words_to_send" in form["properties"]:
+            self.asked.append(said)
         if self.problem:
             raise SpeechError(self.problem)
         usual = {"intent": "find_moment", "day": "any", "part": "any", "is_new_request": True}

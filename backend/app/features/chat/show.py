@@ -4,11 +4,13 @@ from uuid import UUID
 
 from app.features.moments import service as moments
 from app.features.moments.models import Moment
+from app.features.reminders.store import Reminder
 from app.features.thoughts import service as thoughts
 from app.voice.context import VoiceContext
 from app.voice.phone import international
 
 from .models import (
+    CalendarCard,
     CallCard,
     CallOut,
     Card,
@@ -24,6 +26,11 @@ from .models import (
     NoTimesOut,
     PlanCard,
     PlanOut,
+    ReminderCard,
+    ReminderLine,
+    ReminderOut,
+    RemindersCard,
+    RemindersOut,
     ThoughtCard,
     ThoughtCardOut,
     WhoCard,
@@ -77,6 +84,23 @@ async def _card(ctx: VoiceContext, me: UUID, card: Card) -> CardOut | None:
             return await _thought(ctx, me, card)
         case HelpCard():
             return HelpOut(why=card.why)
+        case ReminderCard():
+            found = await ctx.reminders.get(me, card.reminder_id)
+            return found and ReminderOut(**_line(found), is_due=card.is_due)
+        case RemindersCard():
+            found = await ctx.reminders.open(me)
+            return RemindersOut(reminders=[ReminderLine(**_line(r)) for r in found])
+        case CalendarCard():
+            return card
+
+
+def _line(reminder: Reminder) -> dict:
+    return {
+        "reminder_id": reminder.id,
+        "what": reminder.what,
+        "at": reminder.at,
+        "state": reminder.state,
+    }
 
 
 async def _plan(ctx: VoiceContext, me: UUID, card: PlanCard) -> PlanOut | None:

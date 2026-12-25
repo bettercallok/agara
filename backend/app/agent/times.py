@@ -42,6 +42,14 @@ DAY_STARTS, DAY_ENDS = time(8), time(22)
 NICE_HOURS = [19, 11, 17, 10, 20, 16, 12, 18, 9, 21, 15, 14, 13, 8]
 # Time to notice the question before the first time on offer.
 NOTICE = timedelta(minutes=30)
+# When to remind someone who named a day and no hour.
+REMIND_AT: dict[Part, time] = {
+    "any": time(9),
+    "morning": time(9),
+    "afternoon": time(14),
+    "evening": time(18),
+    "night": time(20),
+}
 STEP = timedelta(minutes=30)
 DAYS_AHEAD = 7
 
@@ -82,6 +90,57 @@ def windows_for(when: When, minutes: int, now: datetime) -> list[Window]:
         if end - start >= length:
             windows.append(Window(start, end))
     return windows
+
+
+def time_to_remind(when: When, now: datetime) -> datetime | None:
+    """None if they said no time at all. It may have passed, if they named one that has."""
+    if when == When():
+        return None
+    days = [when.on] if when.on else _days(when.day, now.date())
+    if when.before:
+        # Early enough to still do it.
+        times = [datetime.combine(d, when.before, now.tzinfo) - timedelta(hours=1) for d in days]
+    else:
+        clock = when.at or when.after or REMIND_AT[when.part]
+        times = [datetime.combine(d, clock, now.tzinfo) for d in days]
+    if coming := [t for t in times if t > now]:
+        return coming[0]
+    if when.at or when.after or when.before:
+        return times[-1]
+    # "Today", said after nine in the morning.
+    return (now + timedelta(hours=1)).replace(second=0, microsecond=0)
+
+
+def span_of(when: When, now: datetime) -> Window:
+    """The stretch of a calendar they ask about, from now on. A week, if they said no day."""
+    says_hours = when.part != "any" or when.at or when.after or when.before
+    if when.on:
+        days = [when.on]
+    elif when.day == "any" and says_hours:
+        days = [now.date()]
+    elif when.day in WEEKDAYS:
+        days = _days(when.day, now.date())[:1]
+    else:
+        days = _days(when.day, now.date())
+
+    def on(day: date, clock: time) -> datetime:
+        return datetime.combine(day, clock, now.tzinfo)
+
+    start, end = on(days[0], time()), on(days[-1] + timedelta(days=1), time())
+    if when.at:
+        start = on(days[0], when.at)
+        end = start + timedelta(hours=1)
+    else:
+        if when.part != "any":
+            start, end = on(days[0], PARTS[when.part][0]), on(days[-1], PARTS[when.part][1])
+        if when.after:
+            start = on(days[0], when.after)
+        if when.before:
+            end = on(days[-1], when.before)
+    if start >= end:
+        # "After 6, in the afternoon" makes no sense, so show the whole day.
+        start, end = on(days[0], time()), on(days[-1] + timedelta(days=1), time())
+    return Window(max(start, now), end) if end > now else Window(start, end)
 
 
 def _days(day: Day, today: date) -> list[date]:

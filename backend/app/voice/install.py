@@ -16,6 +16,8 @@ from app.features.guest.attempts import WrongGuesses
 from app.features.guest.queries import MemoryGuestLinks, PostgresGuestLinks
 from app.features.moments import api as moments_api
 from app.features.moments.queries import MemoryMoments, PostgresMoments
+from app.features.reminders import mine_api as reminders_api
+from app.features.reminders.store import MemoryReminders, PostgresReminders
 from app.features.thoughts import api as thoughts_api
 from app.features.thoughts.queries import MemoryThoughts, PostgresThoughts
 
@@ -45,6 +47,7 @@ def build_context(
         wrong_guesses=WrongGuesses(),
         moments=PostgresMoments(pool) if pool else MemoryMoments(),
         chat=PostgresChat(pool) if pool else MemoryChat(),
+        reminders=PostgresReminders(pool) if pool else MemoryReminders(),
         directory=directory,
     )
 
@@ -59,6 +62,7 @@ def install_voice(
     context.on_reply.append(partial(tell_reply, context))
     app.include_router(chat_api.router)
     app.include_router(moments_api.router)
+    app.include_router(reminders_api.router)
     app.include_router(thoughts_api.router)
     app.include_router(guest_api.owner_router)
     app.include_router(guest_api.guest_router)

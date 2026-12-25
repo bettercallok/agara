@@ -17,6 +17,7 @@ from app.features.chat.queries import MemoryChat
 from app.features.guest.attempts import WrongGuesses
 from app.features.guest.queries import MemoryGuestLinks
 from app.features.moments.queries import MemoryMoments
+from app.features.reminders.store import MemoryReminders
 from app.features.thoughts.queries import MemoryThoughts
 from app.voice.context import Person, Profile, VoiceContext
 from app.voice.files import LocalFiles
@@ -106,6 +107,7 @@ def context(tmp_path, speech, reader):
         wrong_guesses=WrongGuesses(limit=3),
         moments=MemoryMoments(),
         chat=MemoryChat(),
+        reminders=MemoryReminders(),
         directory=FakeDirectory(),
     )
 

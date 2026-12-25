@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import "../../voice/voice.css";
 import "./auth.css";
 import { HttpError } from "../../voice/http";
+import { CalendarSection } from "../calendar/CalendarSection";
 import type { Gender, Me, Setup } from "./api";
 import { DEMO_PEOPLE } from "./session";
 import { useAuthWords } from "./words";
@@ -170,6 +171,7 @@ export function SetupScreen({ me, onSave, onSignOut }: Props) {
           {isFirstTime ? words.finish : words.save}
         </button>
       </form>
+      {!isFirstTime && <CalendarSection />}
       <button
         type="button"
         className="button button--plain"

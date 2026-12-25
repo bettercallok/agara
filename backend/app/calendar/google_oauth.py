@@ -9,7 +9,8 @@ Scopes:
 Configure in .env:
   GOOGLE_CLIENT_ID=...
   GOOGLE_CLIENT_SECRET=...
-  GOOGLE_REDIRECT_URI=http://localhost:8000/v1/calendar/callback
+
+The redirect address is PUBLIC_URL followed by /v1/calendar/callback.
 
 Testing-mode OAuth: add every teammate's Gmail as a test user in the Google
 Cloud console or the callback will reject them. The plan allows up to 100 test
@@ -22,9 +23,13 @@ from urllib.parse import urlencode
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
-SCOPES = [
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+CALENDAR_SCOPES = {
     "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/calendar.readonly",
+}
+SCOPES = [
+    *sorted(CALENDAR_SCOPES),
     "openid",
     "email",
     "profile",
@@ -37,6 +42,8 @@ class OAuthTokens:
     refresh_token: str | None
     expires_in: int  # seconds
     email: str | None
+    # What the person really allowed. Google shows a tick box for each.
+    scopes: frozenset[str] = frozenset()
 
 
 def build_authorize_url(
@@ -83,6 +90,7 @@ async def exchange_code(
         refresh_token=body.get("refresh_token"),
         expires_in=int(body.get("expires_in", 3600)),
         email=email,
+        scopes=frozenset(body.get("scope", "").split()),
     )
 
 
@@ -107,6 +115,17 @@ async def refresh_access_token(
         expires_in=int(body.get("expires_in", 3600)),
         email=None,
     )
+
+
+async def revoke(token: str) -> None:
+    """Tell Google we are done. If it can't be reached, the token is already forgotten here."""
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(REVOKE_URL, data={"token": token})
+    except httpx.HTTPError:
+        pass
 
 
 def _email_from_id_token(id_token: str) -> str | None:
