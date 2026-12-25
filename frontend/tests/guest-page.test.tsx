@@ -1,0 +1,126 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import type { GuestThought } from "../src/features/guest/api";
+import { GuestPage } from "../src/features/guest/GuestPage";
+import { json } from "./media";
+
+const thought = (changes: Partial<GuestThought> = {}): GuestThought => ({
+  from_name: "Om",
+  from_photo_url: null,
+  nickname: "Dadi",
+  listener_language: "hi-IN",
+  kind: "voice",
+  voice_url: "/f/voice.webm?sig=1",
+  duration_ms: 4000,
+  photo_url: null,
+  words: "I reached home",
+  words_language: "en-IN",
+  translation: "मैं घर पहुँच गया",
+  read_aloud_url: "/f/aloud-1.mp3?sig=1",
+  words_state: "ready",
+  sent_at: "2026-12-26T10:00:00Z",
+  replied: false,
+  ...changes,
+});
+
+function serve(answer: () => Response, onReply: () => Response = () => json({}, 201)) {
+  const replies: FormData[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (!path.endsWith("/reply")) return answer();
+    replies.push(init?.body as FormData);
+    return onReply();
+  });
+  return replies;
+}
+
+const show = (token = "abc") => render(<GuestPage token={token} firstLanguage="en" />);
+
+test("the real voice comes first, then the words in her language", async () => {
+  serve(() => json(thought()));
+  show();
+  const buttons = (await screen.findAllByRole("button")).map((button) => button.textContent);
+  expect(buttons[0]).toContain("Om की आवाज़ सुनिए");
+  expect(buttons[1]).toContain("पढ़कर सुनाइए");
+  expect(screen.getByText("मैं घर पहुँच गया").lang).toBe("hi-IN");
+  expect(screen.getByText("यह कंप्यूटर की आवाज़ है, Om की नहीं।")).toBeTruthy();
+  expect(document.documentElement.lang).toBe("hi-IN");
+});
+
+test("a voice opens at once and its words arrive later", async () => {
+  let answer = thought({ words: null, translation: null, read_aloud_url: null, words_state: "pending" });
+  serve(() => json(answer));
+  show();
+  expect(await screen.findByText("Om की आवाज़ सुनिए")).toBeTruthy();
+  expect(screen.getByText("शब्द लिखे जा रहे हैं…")).toBeTruthy();
+  answer = thought();
+  expect(await screen.findByText("मैं घर पहुँच गया", {}, { timeout: 3000 })).toBeTruthy();
+});
+
+test("she answers by voice without an account", async () => {
+  const replies = serve(() => json(thought()));
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "बोलकर जवाब दें" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "बोलना शुरू करें" })));
+  fireEvent.click(screen.getByRole("button", { name: "बोलना ख़त्म करें" }));
+  expect(replies).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "भेजें" }));
+  expect(await screen.findByText("Om तक पहुँच गया")).toBeTruthy();
+  expect(replies[0]?.get("kind")).toBe("voice");
+  expect(replies[0]?.get("file")).toBeInstanceOf(Blob);
+});
+
+test("a written answer goes too, and a refusal keeps what she wrote", async () => {
+  let reply = () => json({ detail: "Please wait." }, 429);
+  const replies = serve(
+    () => json(thought()),
+    () => reply(),
+  );
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "लिखकर जवाब दें" }));
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox");
+  fireEvent.change(box, { target: { value: "ठीक है बेटा" } });
+  fireEvent.click(screen.getByRole("button", { name: "भेजें" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Please wait.");
+  expect(box.value).toBe("ठीक है बेटा");
+
+  reply = () => json({}, 201);
+  fireEvent.click(screen.getByRole("button", { name: "भेजें" }));
+  expect(await screen.findByText("Om तक पहुँच गया")).toBeTruthy();
+  expect(replies[1]?.get("words")).toBe("ठीक है बेटा");
+});
+
+test("an answer given offline is sent when the connection returns", async () => {
+  let isOnline = false;
+  serve(
+    () => json(thought()),
+    () => {
+      if (!isOnline) throw new TypeError("offline");
+      return json({}, 201);
+    },
+  );
+  show("offline-link");
+  fireEvent.click(await screen.findByRole("button", { name: "लिखकर जवाब दें" }));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "ठीक है" } });
+  fireEvent.click(screen.getByRole("button", { name: "भेजें" }));
+  expect(await screen.findByText("आपके फ़ोन में सुरक्षित है")).toBeTruthy();
+
+  isOnline = true;
+  window.dispatchEvent(new Event("online"));
+  expect(await screen.findByText("Om तक पहुँच गया")).toBeTruthy();
+});
+
+test("a dead link explains itself, and no signal offers another try", async () => {
+  serve(() => json({ detail: "gone" }, 410));
+  const { unmount } = show();
+  expect(await screen.findByText("This letter can't be opened")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  unmount();
+
+  let answer = () => Promise.reject<Response>(new TypeError("offline"));
+  vi.stubGlobal("fetch", () => answer());
+  show();
+  const again = await screen.findByRole("button", { name: "Try again" });
+  answer = async () => json(thought());
+  fireEvent.click(again);
+  await waitFor(() => expect(screen.getByText("Om की आवाज़ सुनिए")).toBeTruthy());
+});

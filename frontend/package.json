@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build && node scripts/check-guest-size.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

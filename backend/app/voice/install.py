@@ -16,6 +16,7 @@ from app.features.thoughts.queries import MemoryThoughts, PostgresThoughts
 from .context import Directory, VoiceContext, signed_in_user
 from .errors import NotFound, install_errors
 from .files import Files, LocalFiles, SupabaseFiles
+from .logs import install_log_filter
 from .pipeline import Speech
 from .sarvam import Sarvam
 from .settings import VoiceSettings
@@ -44,6 +45,7 @@ def install_voice(
     app.state.voice = context
     app.dependency_overrides[signed_in_user] = current_user
     install_errors(app)
+    install_log_filter()
     app.include_router(thoughts_api.router)
     app.include_router(guest_api.owner_router)
     app.include_router(guest_api.guest_router)

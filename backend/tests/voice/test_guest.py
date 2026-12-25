@@ -1,3 +1,4 @@
+import logging
 from dataclasses import replace
 from datetime import timedelta
 from uuid import uuid4
@@ -8,6 +9,7 @@ from app.features.guest.attempts import WrongGuesses
 from app.voice.context import Profile
 from app.voice.dev import create_app
 from app.voice.errors import TooMany
+from app.voice.logs import install_log_filter
 
 from .conftest import OM, WEBM, send
 
@@ -28,7 +30,9 @@ def answer(guest, token, kind="voice", file=WEBM, **fields):
 
 def test_dadi_opens_a_thought_and_answers_without_an_account(om, guest, link, speech):
     seen = guest.get(f"/v1/guest/{link}").json()
-    assert seen["from_name"] == "Om" and seen["listener_language"] == "hi-IN" and not seen["replied"]
+    assert (
+        seen["from_name"] == "Om" and seen["listener_language"] == "hi-IN" and not seen["replied"]
+    )
     assert guest.get(seen["voice_url"]).content == WEBM
     assert seen["translation"] == "[hi-IN] I reached home" and seen["read_aloud_url"]
 
@@ -154,3 +158,12 @@ def test_old_guesses_are_forgotten():
 def test_the_demo_app_refuses_to_run_in_production(context):
     with pytest.raises(RuntimeError):
         create_app(context.settings.model_copy(update={"app_env": "production"}))
+
+
+def test_link_keys_never_reach_the_request_log(caplog):
+    install_log_filter()
+    access = logging.getLogger("uvicorn.access")
+    with caplog.at_level(logging.INFO, logger="uvicorn.access"):
+        for path in ("/g/KEY", "/v1/guest/KEY/reply", "/v1/files/om/voice.webm?until=1&sig=KEY"):
+            access.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4", "GET", path, "1.1", 200)
+    assert "KEY" not in caplog.text and "/v1/guest/***/reply" in caplog.text

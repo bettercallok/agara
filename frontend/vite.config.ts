@@ -18,5 +18,11 @@ const guestPageInDev: Plugin = {
 export default defineConfig({
   plugins: [react(), guestPageInDev],
   server: { proxy: { "/v1": BACKEND } },
+  build: {
+    rollupOptions: {
+      // The guest page is its own small entry, so Dadi never downloads the whole app.
+      input: { guest: "guest.html", record: "record.html" },
+    },
+  },
   test: { environment: "jsdom", setupFiles: "tests/setup.ts", restoreMocks: true },
 });
