@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -11,12 +12,12 @@ from app.features.calls.models import (
     StartCallResponse,
 )
 
-router = APIRouter(prefix="/calls", tags=["calls"])
+router = APIRouter(prefix="/v1/calls", tags=["calls"])
 
 
-# TODO(vaishnavi): once /people is live, look up person_name + phone server-side
-# from person_id instead of taking them in the request body. For now the
-# frontend passes them so the flow is end-to-end testable.
+# TODO(vaishnavi): once /v1/people lands, look up person_name + phone from
+# person_id on the server. For now the client passes them so the flow is
+# end-to-end testable.
 class _StartCallInputWithPerson(StartCallRequest):
     person_name: str = "unknown"
 
@@ -40,7 +41,7 @@ def start(
 
 @router.patch("/{call_id}", response_model=CallLog)
 def record(
-    call_id: str,
+    call_id: UUID,
     body: RecordResultRequest,
     user: Annotated[CurrentUser, Depends(require_current_user)],
 ) -> CallLog:

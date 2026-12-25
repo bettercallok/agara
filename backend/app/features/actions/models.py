@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
@@ -14,8 +14,8 @@ class ActionState(str, Enum):
 
 
 class Action(BaseModel):
-    id: str = Field(default_factory=lambda: f"a_{uuid4().hex[:8]}")
-    owner_id: str
+    id: UUID = Field(default_factory=uuid4)
+    owner_id: UUID
     tool: str
     arguments: dict[str, Any]
     state: ActionState = ActionState.proposed
@@ -26,6 +26,6 @@ class Action(BaseModel):
 
 
 class ConfirmResponse(BaseModel):
-    id: str
+    id: UUID
     state: ActionState
     result: dict[str, Any] | None = None

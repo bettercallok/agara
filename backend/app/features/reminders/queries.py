@@ -1,13 +1,14 @@
 """
-Reminder store. In-memory for now; Akshat replaces with the `reminders` table.
+Reminder store. In-memory for now; swap for Postgres (0023_reminders.sql).
 """
 from __future__ import annotations
 
 from typing import Iterable
+from uuid import UUID
 
 from app.features.reminders.models import Reminder, ReminderState
 
-_STORE: dict[str, Reminder] = {}
+_STORE: dict[UUID, Reminder] = {}
 
 
 def put(r: Reminder) -> Reminder:
@@ -15,11 +16,11 @@ def put(r: Reminder) -> Reminder:
     return r
 
 
-def get(reminder_id: str) -> Reminder | None:
+def get(reminder_id: UUID) -> Reminder | None:
     return _STORE.get(reminder_id)
 
 
-def set_state(reminder_id: str, state: ReminderState) -> Reminder | None:
+def set_state(reminder_id: UUID, state: ReminderState) -> Reminder | None:
     r = _STORE.get(reminder_id)
     if r is None:
         return None
@@ -28,7 +29,7 @@ def set_state(reminder_id: str, state: ReminderState) -> Reminder | None:
     return updated
 
 
-def pending_for_owner(owner_id: str) -> Iterable[Reminder]:
+def pending_for_owner(owner_id: UUID) -> Iterable[Reminder]:
     return (
         r for r in _STORE.values()
         if r.owner_id == owner_id and r.state == ReminderState.pending

@@ -11,14 +11,14 @@ from datetime import datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from app.core.auth import DEMO_USER
+from app.core.auth import DEMO_USER_ID
 from app.core.config import Settings
 from app.scheduler.nudge_job import run_for_user
 
 
 def _tick(settings: Settings) -> None:
     now = datetime.now(settings.tz)
-    run_for_user(DEMO_USER.id, now)
+    run_for_user(DEMO_USER_ID, now)
 
 
 def start_scheduler(settings: Settings) -> BackgroundScheduler:

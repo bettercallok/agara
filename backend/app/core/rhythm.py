@@ -7,6 +7,7 @@ scheduler picks ONE due person per tick.
 """
 from datetime import datetime, timedelta
 from enum import Enum
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -27,7 +28,7 @@ RHYTHM_DAYS: dict[Rhythm, int] = {
 
 
 class PersonRhythm(BaseModel):
-    person_id: str
+    person_id: UUID
     name: str
     rhythm: Rhythm
     last_talked: datetime | None = None
@@ -45,12 +46,11 @@ def nudge_cooldown_ok(person: PersonRhythm, now: datetime, max_per_day: int = 1)
     """At most `max_per_day` unasked nudges for this person today."""
     if person.last_nudged is None:
         return True
-    # Same local-day check.
     return person.last_nudged.date() != now.date()
 
 
 def priority(person: PersonRhythm, now: datetime) -> float:
-    """How overdue; higher = pick first. Ties broken by name later."""
+    """How overdue; higher = pick first."""
     if person.last_talked is None:
         return float("inf")
     gap = timedelta(days=RHYTHM_DAYS[person.rhythm])

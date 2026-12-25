@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -6,12 +7,12 @@ from app.core.auth import CurrentUser, require_current_user
 from app.features.nudges import queries, service
 from app.features.nudges.models import NudgeView
 
-router = APIRouter(prefix="/nudges", tags=["nudges"])
+router = APIRouter(prefix="/v1/nudges", tags=["nudges"])
 
 
 @router.get("/{nudge_id}", response_model=NudgeView)
 def get_nudge(
-    nudge_id: str, user: Annotated[CurrentUser, Depends(require_current_user)]
+    nudge_id: UUID, user: Annotated[CurrentUser, Depends(require_current_user)]
 ) -> NudgeView:
     n = queries.get(nudge_id)
     if n is None or n.owner_id != user.id:

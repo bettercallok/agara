@@ -1,16 +1,17 @@
 """
 Create/fire reminders (SRS U3, flow B).
 
-The user says "remind me to call Dadi when I'm free". We propose an action,
-the user confirms, and the Reminder is saved. The scheduler fires it in the
-next free slot and the fire path produces a nudge (SRS flow B, step 5).
+Still exposed via /v1/reminders for now; once Om's chat is merged the real
+entry point is the `PlanCard`-style flow via `agent/understand.py`. This
+module keeps the executor and the fire-in-next-free-slot logic — both
+reusable from either entry point.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
+from uuid import UUID
 
 from app.calendar.slots import FreeSlot
-from app.core.config import get_settings
 from app.core.matching import contains_now
 from app.core.rhythm import PersonRhythm, Rhythm
 from app.features.actions import service as actions
@@ -26,34 +27,32 @@ from app.features.reminders.models import (
 TOOL = "reminders.create"
 
 
-def _executor(owner_id: str, args: dict) -> dict:
-    # Executes the write once the user confirms the pending action.
-    now = datetime.now(get_settings().tz)
+def _executor(owner_id: UUID, args: dict) -> dict:
+    now = datetime.now(UTC)
     r = Reminder(
         owner_id=owner_id,
-        person_id=args["person_id"],
+        person_id=UUID(args["person_id"]),
         person_name=args["person_name"],
         condition=ReminderCondition(args["condition"]),
         at=datetime.fromisoformat(args["at"]) if args.get("at") else None,
         created_at=now,
     )
     queries.put(r)
-    return {"reminder_id": r.id}
+    return {"reminder_id": str(r.id)}
 
 
-# Register the executor at import time so actions.service can run it.
 actions.register_executor(TOOL, _executor)
 
 
 def propose_reminder(
-    owner_id: str,
-    person_id: str,
+    owner_id: UUID,
+    person_id: UUID,
     person_name: str,
     condition: ReminderCondition = ReminderCondition.next_free,
     at: datetime | None = None,
 ) -> CreateReminderResponse:
     args = {
-        "person_id": person_id,
+        "person_id": str(person_id),
         "person_name": person_name,
         "condition": condition.value,
         "at": at.isoformat() if at else None,
@@ -68,13 +67,12 @@ def propose_reminder(
     return CreateReminderResponse(action_id=action_id, confirm_text=confirm_text)
 
 
-def fire_due_reminders(owner_id: str, free_slots: list[FreeSlot], now: datetime) -> list[str]:
+def fire_due_reminders(owner_id: UUID, free_slots: list[FreeSlot], now: datetime) -> list[UUID]:
     """Scheduler calls this each tick. Returns the ids of nudges created."""
-    nudge_ids: list[str] = []
+    nudge_ids: list[UUID] = []
     for r in list(queries.pending_for_owner(owner_id)):
         should_fire = False
         if r.condition == ReminderCondition.next_free:
-            # Reminders you set ignore the daily nudge limit (SRS flow B, §5).
             if contains_now(free_slots, now):
                 should_fire = True
         elif r.condition == ReminderCondition.at_time:
@@ -85,7 +83,8 @@ def fire_due_reminders(owner_id: str, free_slots: list[FreeSlot], now: datetime)
                 person_id=r.person_id, name=r.person_name, rhythm=Rhythm.weekly
             )
             nudge = nudges.create_nudge(
-                owner_id, person, reason=f"you asked to be reminded to call {r.person_name}",
+                owner_id, person,
+                reason=f"you asked to be reminded to call {r.person_name}",
                 now=now,
             )
             queries.set_state(r.id, ReminderState.fired)

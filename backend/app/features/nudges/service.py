@@ -3,10 +3,16 @@ Nudge selection and recording.
 
 pick_one(): given the user's free windows + their people + "now", picks at most
 one nudgeable person (SRS flow A, step 2). Pure function — fed by the scheduler.
+
+After the 26 Dec plan shift, the created Nudge is also surfaced into the user's
+chat as a CallCard via `tell(ctx, user_id, CallCard(...), nudge.id, "nudged")`.
+That `tell` call lives in the scheduler's nudge job, not here, because this
+module stays dependency-free for unit tests.
 """
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import UUID
 
 from app.calendar.slots import FreeSlot
 from app.core.config import get_settings
@@ -22,10 +28,8 @@ def pick_one(
     free_slots: list[FreeSlot],
     now: datetime,
 ) -> PersonRhythm | None:
-    """
-    SRS flow A, step 2: one person who is due, outside quiet hours, with at
-    most one unasked nudge a day, inside a free calendar slot.
-    """
+    """One person who is due, outside quiet hours, with at most one unasked
+    nudge a day, inside a free calendar slot."""
     settings = get_settings()
     if is_quiet(now, settings.quiet_hours_start, settings.quiet_hours_end):
         return None
@@ -43,7 +47,7 @@ def pick_one(
 
 
 def create_nudge(
-    owner_id: str, person: PersonRhythm, reason: str, now: datetime
+    owner_id: UUID, person: PersonRhythm, reason: str, now: datetime
 ) -> Nudge:
     nudge = Nudge(
         owner_id=owner_id,
@@ -56,14 +60,14 @@ def create_nudge(
     return nudge
 
 
-def mark_opened(owner_id: str, nudge_id: str) -> Nudge | None:
+def mark_opened(owner_id: UUID, nudge_id: UUID) -> Nudge | None:
     n = queries.get(nudge_id)
     if n is None or n.owner_id != owner_id:
         return None
     return queries.set_state(nudge_id, NudgeState.opened)
 
 
-def mark_acted(owner_id: str, nudge_id: str) -> Nudge | None:
+def mark_acted(owner_id: UUID, nudge_id: UUID) -> Nudge | None:
     n = queries.get(nudge_id)
     if n is None or n.owner_id != owner_id:
         return None

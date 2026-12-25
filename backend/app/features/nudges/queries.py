@@ -1,13 +1,14 @@
 """
-Nudge store. In-memory for now; Akshat replaces with the `nudges` table.
+Nudge store. In-memory for now; swap for Postgres (migration 0021_nudges.sql).
 """
 from __future__ import annotations
 
 from typing import Iterable
+from uuid import UUID
 
 from app.features.nudges.models import Nudge, NudgeState
 
-_STORE: dict[str, Nudge] = {}
+_STORE: dict[UUID, Nudge] = {}
 
 
 def put(nudge: Nudge) -> Nudge:
@@ -15,11 +16,11 @@ def put(nudge: Nudge) -> Nudge:
     return nudge
 
 
-def get(nudge_id: str) -> Nudge | None:
+def get(nudge_id: UUID) -> Nudge | None:
     return _STORE.get(nudge_id)
 
 
-def set_state(nudge_id: str, state: NudgeState) -> Nudge | None:
+def set_state(nudge_id: UUID, state: NudgeState) -> Nudge | None:
     n = _STORE.get(nudge_id)
     if n is None:
         return None
@@ -28,11 +29,11 @@ def set_state(nudge_id: str, state: NudgeState) -> Nudge | None:
     return updated
 
 
-def latest_for_owner(owner_id: str) -> Iterable[Nudge]:
+def latest_for_owner(owner_id: UUID) -> Iterable[Nudge]:
     return (n for n in _STORE.values() if n.owner_id == owner_id)
 
 
-def latest_nudged_date_for(owner_id: str, person_id: str):
+def latest_nudged_date_for(owner_id: UUID, person_id: UUID):
     dates = [
         n.created_at for n in _STORE.values()
         if n.owner_id == owner_id and n.person_id == person_id

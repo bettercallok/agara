@@ -6,7 +6,7 @@ from app.core.auth import CurrentUser, require_current_user
 from app.features.reminders import service
 from app.features.reminders.models import CreateReminderRequest, CreateReminderResponse
 
-router = APIRouter(prefix="/reminders", tags=["reminders"])
+router = APIRouter(prefix="/v1/reminders", tags=["reminders"])
 
 
 @router.post("", response_model=CreateReminderResponse)
