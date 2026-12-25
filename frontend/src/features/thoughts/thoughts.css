@@ -1,0 +1,52 @@
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.kinds__choice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-radius: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.kinds__choice input {
+  position: absolute;
+  opacity: 0;
+}
+
+.kinds__choice:has(:checked) {
+  background: var(--navy);
+  color: #fff;
+}
+
+.kinds__choice:has(:focus-visible) {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.chosen-photo {
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+.file-button:focus-within {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.people {
+  display: grid;
+  gap: 12px;
+}
