@@ -15,7 +15,7 @@ from app.features.thoughts.queries import MemoryThoughts, PostgresThoughts
 
 from .context import Directory, VoiceContext, signed_in_user
 from .errors import NotFound, install_errors
-from .files import Files, LocalFiles, SupabaseFiles
+from .files import Files, LocalFiles, SupabaseFiles, mime_of
 from .logs import install_log_filter
 from .pipeline import Speech
 from .sarvam import Sarvam
@@ -81,4 +81,7 @@ def _serve_local_files(app: FastAPI, files: LocalFiles) -> None:
         if found is None:
             raise NotFound("This link has expired.")
         # FileResponse answers range requests, which iPhones need before they play audio.
-        return FileResponse(found, headers={"Cache-Control": "private, max-age=600"})
+        # The type is ours, as Python's guess for .m4a is one that iPhones may not play.
+        return FileResponse(
+            found, media_type=mime_of(path), headers={"Cache-Control": "private, max-age=600"}
+        )

@@ -26,6 +26,9 @@ class VoiceSettings(BaseSettings):
     storage_bucket: str = "thoughts"
     local_files_dir: Path = REPO / "backend" / ".local" / "files"
 
+    # Fills the demo app with a few thoughts when it starts.
+    demo_data: bool = False
+
     guest_link_days: int = 7
     guest_replies_per_link: int = 10
     guest_page: Path = REPO / "frontend" / "dist" / "guest.html"

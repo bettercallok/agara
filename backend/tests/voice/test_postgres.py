@@ -20,7 +20,7 @@ from app.features.guest.queries import PostgresGuestLinks
 from app.features.thoughts.models import Thought, now
 from app.features.thoughts.queries import PostgresThoughts, as_user
 
-from .conftest import DADI, OM, RIYA
+from ..conftest import DADI, OM, RIYA
 
 URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")

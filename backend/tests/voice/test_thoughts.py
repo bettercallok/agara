@@ -7,7 +7,7 @@ from PIL import Image
 
 from app.voice.context import signed_in_user
 
-from .conftest import NANI, WEBM, send
+from ..conftest import NANI, WEBM, send
 
 
 def test_a_voice_note_is_kept_exactly_and_gains_words(om, speech):
@@ -23,6 +23,15 @@ def test_a_voice_note_is_kept_exactly_and_gains_words(om, speech):
     assert om.get(thought["voice_url"]).content == WEBM
     assert om.get(thought["read_aloud_url"]).headers["content-type"] == "audio/mpeg"
     assert speech.calls[0] == ("transcribe", "audio/webm", ("Dadi",))
+
+
+@pytest.mark.parametrize(
+    "recording, mime", [(WEBM, "audio/webm"), (b"\x00\x00\x00\x20ftypM4A ", "audio/mp4")]
+)
+def test_a_recording_is_served_as_a_type_phones_play(om, recording, mime):
+    url = om.get(f"/v1/thoughts/{send(om, file=recording).json()['id']}").json()["voice_url"]
+    played = om.get(url, headers={"Range": "bytes=0-3"})
+    assert played.headers["content-type"] == mime and played.status_code == 206
 
 
 def test_the_voice_note_survives_when_sarvam_is_down(om, speech):

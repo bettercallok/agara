@@ -2,15 +2,19 @@
 
     uv run uvicorn app.voice.dev:app --reload
 
-Signs everyone in as one demo user, so it refuses to start outside development.
+Signs everyone in as one demo user, so it refuses to start outside development. Set
+DEMO_DATA=true to start with a few thoughts.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from .context import Owner, Person, Profile
+from .demo_data import add_demo_data
 from .install import build_context, install_voice
 from .settings import VoiceSettings, get_voice_settings
 
@@ -40,8 +44,15 @@ async def demo_user() -> UUID:
 def create_app(settings: VoiceSettings) -> FastAPI:
     if not settings.is_development:
         raise RuntimeError("This demo has no login. Set APP_ENV=development to run it.")
-    app = FastAPI(title="AI Atlas voice")
     context = build_context(settings, DemoDirectory())
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if settings.demo_data:
+            await add_demo_data(context, DEMO_USER)
+        yield
+
+    app = FastAPI(title="AI Atlas voice", lifespan=lifespan)
     install_voice(app, context, demo_user)
 
     @app.get("/v1/people", tags=["demo"])

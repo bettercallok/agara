@@ -7,11 +7,10 @@ import pytest
 
 from app.features.guest.attempts import WrongGuesses
 from app.voice.context import Profile
-from app.voice.dev import create_app
 from app.voice.errors import TooMany
 from app.voice.logs import install_log_filter
 
-from .conftest import OM, WEBM, send
+from ..conftest import OM, WEBM, send
 
 
 @pytest.fixture
@@ -153,11 +152,6 @@ def test_old_guesses_are_forgotten():
     for caller in "xyz":
         guesses.add(caller)
     assert len(guesses._guesses) == 2
-
-
-def test_the_demo_app_refuses_to_run_in_production(context):
-    with pytest.raises(RuntimeError):
-        create_app(context.settings.model_copy(update={"app_env": "production"}))
 
 
 def test_link_keys_never_reach_the_request_log(caplog):

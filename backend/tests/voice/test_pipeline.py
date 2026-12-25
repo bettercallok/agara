@@ -5,7 +5,7 @@ import pytest
 from app.voice.languages import language_of_script, normalise
 from app.voice.pipeline import Voice, carry
 
-from .fakes import FakeSpeech
+from ..fakes import FakeSpeech
 
 NOTE = Voice(b"audio", "audio/webm")
 
