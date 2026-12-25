@@ -17,8 +17,10 @@ cp .env.example .env          # add SARVAM_API_KEY; keep APP_ENV=development
 cd frontend && npm install && npm run build
 cd ../backend && uv sync
 uv run python -m app.voice.check_sarvam                      # one real call to each model
-DEMO_DATA=true uv run uvicorn app.voice.dev:app --reload     # http://localhost:8000/record.html
+uv run uvicorn app.voice.dev:app                             # http://localhost:8000/record.html
 ```
+
+This demo keeps everything in memory, so a restart clears it. `DEMO_DATA=true` starts it with a few thoughts, but with a Sarvam key that makes paid calls at every start.
 
 While editing the frontend, also run `npm run dev` and open <http://localhost:5173/record.html>. Phones only allow the microphone on `https`, so test on the deployed link.
 
