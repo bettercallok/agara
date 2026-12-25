@@ -1,170 +1,144 @@
-# Integration notes — Gauravi's Day 1 output
+# Integration notes — Gauravi's track (updated 25 Dec 2026)
 
-This note lives on branch `f-calendar-nudge` and lists what is in, what is
-mocked, and what each teammate needs to replace when their track lands.
+This note lives on branch `f-calendar-nudge` and reflects the **26 Dec plan
+shift** in Om's updated plan doc: chat is now the home screen owned by Om,
+calls get Google Meet links via `moments`, everything is Postgres + UUIDs +
+/v1 routes.
 
-## What is in (branch `f-calendar-nudge`)
+My branch rebases onto `main` **after** Om's PRs #4 (voice-guest) and #5
+(call-loop) merge. Until then I've pushed prep work: the `Calendars` protocol
+implementation, the migrations in my 0020-0029 range, the UUID/v1 switch, and
+all of Om's superseded files already removed.
 
-**Backend** (FastAPI, Python 3.12, 48 passing tests)
+## What this branch gives you
 
-- `backend/pyproject.toml` — minimal deps (fastapi, uvicorn, pydantic,
-  pydantic-settings, apscheduler, httpx, python-dateutil; dev: pytest,
-  pytest-asyncio, ruff). **Akshat: merge your Sarvam / Supabase / A2A deps.**
-- `backend/app/main.py` — minimal FastAPI app that mounts Gauravi's routers
-  and starts APScheduler on lifespan. **Akshat: this is a placeholder shell;
-  replace with your spine, keep the two `include_router` and `start_scheduler`
-  calls.**
-- `backend/app/core/`
-  - `config.py` — pydantic-settings Settings (env-driven).
-  - `auth.py` — `get_current_user` returns a demo user from `X-Demo-User`
-    header. **Akshat: replace with real Supabase JWT verifier.**
-  - `errors.py` — `NotAllowed` / `ToolRejected` exception handlers.
-  - `time_utils.py`, `matching.py`, `rhythm.py` — pure helpers, fully tested.
-- `backend/app/calendar/`
-  - `slots.py`, `freebusy.py`, `mock_data.py` — `MockCalendarClient` returns
-    deterministic free windows (9-13, 14:30-18:30, 20-22 IST). A
-    `GoogleCalendarClient` skeleton is there; **Gauravi (Day 2): wire the
-    Google freebusy call against the OAuth token Akshat stores.**
-- `backend/app/scheduler/`
-  - `tick.py` — APScheduler job every 15 min (configurable).
-  - `nudge_job.py` — the tick body: fires due reminders, picks one person,
-    creates a Nudge. Fully tested.
-  - `people_provider.py` — `MockPeopleProvider` returns three demo people.
-    **Vaishnavi: replace with a query against the `people` table.**
-- `backend/app/features/`
-  - `actions/` — propose / confirm / executor registry for every agent
-    write (SRS §4). This is the write guardrail.
-  - `nudges/` — `GET /nudges`, `GET /nudges/{id}`. In-memory store.
-  - `calls/` — `POST /calls` (returns tel:/wa.me link), `PATCH /calls/{id}`
-    (records talked yes/no). In-memory store.
-  - `reminders/` — `POST /reminders` proposes an action; confirm runs the
-    executor to persist the Reminder; `fire_due_reminders` runs each tick.
-  - `chat/api.py` — `POST /agent/chat`. The loop is pattern-matched for
-    "remind me to call X when I'm free"; everything else returns a fallback
-    message. **Akshat: swap `app/agent/loop.py`'s `handle_chat` for a real
-    multi-step tool loop over sarvam-105b.**
-- `backend/app/agent/`
-  - `prompts/listener.py` and `prompts/reply.py` — the two system prompts
-    the Sarvam wrapper will use. Prompt text is the contract.
-  - `context.py` — `AgentContext` dataclass that code fills before the model
-    runs (SRS §6, "Building a prompt").
-  - `loop.py` — pattern-matcher stub to make the chat endpoint testable.
-- `backend/tests/` — 48 unit + TestClient tests covering time_utils, slots,
-  mock_data, matching, rhythm, actions, nudges, calls, reminders, chat, and
-  the scheduler job. Run with `pytest -q`.
+### Backend (FastAPI, 59 passing tests)
 
-**Frontend** (Vite + React 18 + TypeScript, typechecks + builds clean)
+**`app/calendar/`** — the main deliverable for the rebase.
+- `calendars.py` — `Calendars` protocol (shape matches Om's
+  `voice/context.Calendars`) + three concrete implementations:
+  - `NoCalendars` — returns windows unchanged, `book` returns None. SRS
+    default for users who haven't connected Google.
+  - `MockCalendars` — uses the existing deterministic free pattern (9-13,
+    14:30-18:30, 20-22 IST). Covered by tests.
+  - `GoogleCalendars` — real Google Calendar v3 API calls. `free` posts to
+    `/freeBusy`, `book` creates an event with `conferenceData.createRequest`
+    so Google mints a Meet link. Takes a `token_provider` callable.
+- `google_oauth.py` — pure OAuth helpers: `build_authorize_url`,
+  `exchange_code`, `refresh_access_token`. No framework coupling.
+- `tokens.py` — `MemoryTokenStore` that caches access tokens and transparently
+  refreshes them. Swap for Postgres (migration 0020) once Akshat's session
+  wiring lands.
+- `slots.py`, `freebusy.py`, `mock_data.py` — pre-existing, still used by the
+  scheduler for picking "is now a free moment?".
 
-- `frontend/package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`,
-  `src/main.tsx`, `src/App.tsx` — minimal shell. **Akshat: replace
-  `App.tsx` with your real router + auth gate.**
-- `src/api/client.ts` — hand-written fetch wrapper with types mirroring the
-  backend models. **Akshat: replace with your OpenAPI-generated client when
-  it lands.**
-- `src/components/ConfirmCard.tsx` — shared confirm card component used by
-  Talk; **Vaishnavi/Om: reuse for your flows' confirm cards.**
-- `src/features/chat/TalkScreen.tsx` — text-in, reply + card out.
-- `src/features/nudges/NudgeScreen.tsx` — opens from a push tap, shows
-  person + reason + Call button.
-- `src/features/calls/MomentScreen.tsx` — "did you two talk?" yes/no.
-  Yes → recorded; No → stubbed message (Om picks up draft-message flow).
+**`app/features/`** — my own write features, now on UUIDs + `/v1`:
+- `actions/` — propose-confirm-execute guardrail for agent writes (SRS §4).
+- `nudges/` — "who to call" records + `GET /v1/nudges`, `GET /v1/nudges/{id}`.
+  **After rebase** these also surface as `CallCard` in chat via Om's `tell`.
+- `calls/` — `POST /v1/calls` (tel:/wa.me link), `PATCH /v1/calls/{id}`
+  (records talked yes/no).
+- `reminders/` — `POST /v1/reminders` via actions pipeline; fires each tick.
 
-**Env vars added** (see `.env.example`):
-`CALENDAR_PROVIDER`, `SCHEDULER_TICK_MINUTES`, `DAILY_NUDGE_LIMIT`,
-`QUIET_HOURS_START`, `QUIET_HOURS_END`, `DEFAULT_TZ`.
+**`app/scheduler/`**
+- `tick.py` — APScheduler job every `scheduler_tick_minutes` (default 15).
+- `nudge_job.py` — pure tick body: fires due reminders, picks one person,
+  creates a Nudge. Enriches `last_nudged` from the store across restarts.
+- `people_provider.py` — `MockPeopleProvider` with three demo people.
+  **Vaishnavi: replace with a `people` table query.**
 
----
+**`db/migrations/`** (Gauravi's range 0020-0029, numbered per the plan):
+- `0020_calendar_accounts.sql` — Google OAuth tokens per user.
+- `0021_nudges.sql`, `0022_call_logs.sql`, `0023_reminders.sql`,
+  `0024_actions.sql` — with RLS policies gating to the owner.
 
-## For Akshat — the integrator
+### Frontend
+- `features/nudges/NudgeScreen.tsx`, `features/calls/MomentScreen.tsx` —
+  survive post-shift. The real home screen is Om's chat.
+- `features/chat/TalkScreen.tsx` — dropped per the plan.
+- `api/client.ts` — my hand-written fetch wrapper, to be replaced by Akshat's
+  OpenAPI-generated client.
 
-1. **Deps:** merge the backend `pyproject.toml` with your Sarvam, Supabase
-   (supabase-py or direct psycopg), A2A (`a2a-sdk`), and MCP SDK (`mcp`) deps.
-2. **Auth:** replace `backend/app/core/auth.py:get_current_user` with a real
-   Supabase JWT verifier. The dependency name stays the same.
-3. **DB:** every feature has a `queries.py` with an in-memory dict. Replace
-   each `put/get/set_state/clear` with the corresponding Supabase/SQL
-   calls. Executors in `actions/service.py` already route through these
-   `queries.py` modules, so the swap is local.
-4. **Sarvam:** replace `app/agent/loop.py:handle_chat` with a multi-step
-   tool loop using sarvam-105b. Use the Listener prompt (`app/agent/prompts/
-   listener.py`) and finish with the Reply prompt (`.../reply.py`). The
-   tool schemas should match the `arguments` dicts the backend already
-   expects (see each feature's `service.py`).
-5. **main.py / main.tsx shells:** replace both with your real spines. Keep
-   the router mounts and `start_scheduler` on lifespan.
-6. **Generated types:** emit TS types from FastAPI's OpenAPI into
-   `frontend/src/api/`. The hand-written client there will be replaced.
+## Handoff by teammate
 
-## For Vaishnavi
+### Akshat — session + login + voice install
+After your PR merges and mine rebases, wire things up roughly like this in
+`app/main.py` (or wherever your spine lives):
 
-1. **People provider:** `backend/app/scheduler/people_provider.py` —
-   replace `MockPeopleProvider` with a query that returns `PersonRhythm`
-   objects from the `people` table scoped to `user_id`. The scheduler and
-   nudge job already use this interface, so no further changes needed.
-2. **Calls — phone lookup:** `backend/app/features/calls/api.py` accepts
-   `person_name` and `phone` in the request body (see the TODO). Once
-   `/people` is live, let the frontend send just `person_id` and resolve
-   name + phone server-side in `service.start_call`.
-3. **Memories + sparks + plans + A2A:** the actions pipeline is ready — to
-   add a new agent write, call `actions.service.register_executor(tool, fn)`
-   at import time and `actions.service.propose_action(...)` from your API
-   layer.
-4. **Shared frontend component:** `src/components/ConfirmCard.tsx` is
-   reusable for your plan + spark confirm cards.
+```python
+from app.calendar.calendars import GoogleCalendars, NoCalendars
+from app.calendar.tokens import MemoryTokenStore  # swap for Postgres later
+from app.voice.install import build_context, install_voice
 
-## For Om
+settings = VoiceSettings(...)
+tokens = MemoryTokenStore(
+    client_id=settings.google_client_id,
+    client_secret=settings.google_client_secret,
+)
+calendars = GoogleCalendars(
+    token_provider=tokens.access_token,
+    email_lookup=tokens.email,
+) if settings.calendar_provider == "google" else NoCalendars()
 
-1. **Voice entry to chat:** `POST /agent/chat` currently takes `{text,
-   language}`. When Saaras is hooked up, add an optional `{voice_url}` to
-   the same endpoint and hand the audio to your Saaras client before
-   calling `handle_chat`. Alternatively expose a new `POST /agent/voice`.
-2. **Missed call message draft:** `MomentScreen.tsx` punts to "we'll draft
-   a message" when the user says they didn't talk. Add a draft-message
-   flow that opens a wa.me link with pre-filled text (SRS flow C).
-3. **Reminder prompt text:** the agent currently writes "Remind you to
-   call X at your next free time?". When Bulbul is live, read that text
-   aloud as a confirm option.
+context = build_context(settings, directory, pool)
+context.calendars = calendars        # the only line I need from you
+install_voice(app, context, current_user=your_supabase_jwt_dep)
+```
 
----
+Please also:
+- Add OAuth routes `/v1/calendar/connect` (redirect to `build_authorize_url`)
+  and `/v1/calendar/callback` (call `exchange_code`, then `tokens.save(...)`).
+- Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` in
+  the deployed env. Add 4 team Gmails as OAuth test users (26 Dec deadline —
+  testing mode is 7 days).
+- Replace `app/core/auth.py` with your Supabase JWT verifier.
 
-## For Gauravi — Day 2 pick-up
+### Om — chat / moments integration
+- Thanks for the `Calendars` protocol shape; `GoogleCalendars` matches it
+  exactly. `_is_still_free` and `_book` in `features/moments/service.py`
+  should Just Work once a `GoogleCalendars` is in `ctx.calendars`.
+- After the rebase I'll add a step in the scheduler that `tell`s a `CallCard`
+  into the user's chat when `pick_one` picks someone, so the nudge surfaces
+  there instead of my own `/v1/nudges` screen.
+- The "Did you two talk?" and "before an agreed call" reminders will also go
+  out as cards via `tell` — I'll use `MomentCard` for the before-call one and
+  a new card type for the after-call "did it happen?" if that's okay with you.
 
-- Replace `GoogleCalendarClient` stub with a real Google Calendar freebusy
-  call. Tokens come from Akshat's OAuth store.
-- Wire the "couldn't talk → draft" path so the Moment screen's No branch
-  calls Om's draft-message endpoint.
-- Add the memory-aware reason line (right now the nudge reason only
-  uses last-talked days; after Vaishnavi's memories land, use one memory
-  per SRS flow A step 3).
-- Flow D (remember): short /memories write via actions pipeline.
+### Vaishnavi — people / directory
+- `app/scheduler/people_provider.py` returns three mock `PersonRhythm`s.
+  Please provide a `PostgresPeopleProvider` that reads your `people` table
+  (migration 0010-0019 range).
+- Om's `voice/context.Directory` protocol is what the chat reads; `person(),
+  people(), profile()`. Please implement that too, from the same table.
+- My migrations 0021-0023 have `person_id uuid not null` without a FK — once
+  your `people(id)` lands, add the FK (see the comment in each file).
 
 ## How to run
 
 ```powershell
-# backend
 cd backend
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -e .
-.\.venv\Scripts\python -m pytest -q          # 48 pass
-.\.venv\Scripts\uvicorn app.main:app --reload --port 8000
-
-# frontend (separate terminal)
-cd frontend
-npm install
-npm run typecheck                            # exit 0
-npm run dev                                  # http://localhost:5173
+.\.venv\Scripts\python.exe -m pytest -q    # 59 passing
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-The dev server proxies `/actions`, `/nudges`, `/calls`, `/reminders`,
-`/agent` to the FastAPI backend.
+Frontend:
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
-## Demo tour
+Set `CALENDAR_PROVIDER=mock` in `.env` for local dev; `google` only once OAuth
+creds are in place.
 
-1. `http://localhost:5173/talk` — type "remind me to call Dadi when I'm free".
-2. The reply shows a confirm card. Click Yes → `POST /actions/{id}/confirm`
-   runs the reminder executor, the reminder lands in the pending store.
-3. The APScheduler tick fires every 15 min. When "now" is in a mock free
-   slot, the reminder fires and a Nudge is created (see server logs).
-4. `http://localhost:5173/nudge/<nudge_id>` opens the nudge screen; Call
-   launches tel:+91... or wa.me and jumps to Moment.
-5. Moment records yes/no via `PATCH /calls/{id}`.
+## Day 2 pickup list (Gauravi, 27 Dec)
+
+1. Write the `tell` call in `scheduler/nudge_job.py` so each pick posts a
+   `CallCard` into the user's chat — depends on Om's PR being merged.
+2. Add `app/calendar/api.py` with the OAuth connect + callback routes (I'll
+   coordinate with Akshat so one of us owns it).
+3. Replace `MemoryTokenStore` with a `PostgresTokenStore` reading/writing the
+   `calendar_accounts` table (0020).
+4. Before-call reminder: tick checks for moments with `chosen_start` within
+   the next 15 min, posts a `MomentCard` nudge in chat for both people.
+5. "Did you two talk?" prompt after a moment's `chosen_start + minutes`.
