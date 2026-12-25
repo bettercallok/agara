@@ -1,0 +1,431 @@
+/* Colours come from the Indian inland letter: pale blue paper, navy print, vermilion postmark. */
+:root {
+  color-scheme: light;
+  --desk: #f1f4f6;
+  --paper: #d3e5f0;
+  --paper-line: #9dbdd1;
+  --sheet: #ffffff;
+  --ink: #12304b;
+  --ink-soft: #3b566d;
+  --navy: #173f6b;
+  --vermilion: #b3261e;
+  --radius: 14px;
+  --gap: 16px;
+  font: 400 18px/1.55 system-ui, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+  color: var(--ink);
+  background: var(--desk);
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.screen {
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 20px 16px calc(32px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.screen--center {
+  justify-content: center;
+  text-align: center;
+}
+
+.title {
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+.note {
+  font-size: 18px;
+  color: var(--ink-soft);
+}
+
+.note--problem {
+  color: var(--vermilion);
+}
+
+/* Buttons: at least 56px high, for hands that shake a little. */
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 20px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.button--main {
+  background: var(--navy);
+  color: #fff;
+}
+
+.button--main:active:not(:disabled) {
+  background: var(--ink);
+}
+
+.button--quiet {
+  border-color: var(--navy);
+  color: var(--navy);
+}
+
+.button--plain {
+  color: var(--navy);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.writing {
+  width: 100%;
+  min-height: 132px;
+  padding: 14px 16px;
+  border: 2px solid var(--paper-line);
+  border-radius: var(--radius);
+  background: var(--sheet);
+  font-size: 20px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* Letter */
+.letter {
+  background: var(--paper);
+  border: 2px solid var(--navy);
+  border-radius: 6px;
+}
+
+.letter__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 18px 16px;
+  /* The fold line of an inland letter. */
+  border-bottom: 2px dashed var(--paper-line);
+}
+
+.letter__names {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.letter__names dt {
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+
+.letter__names dd {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.letter__names .letter__to {
+  font-size: 28px;
+  font-weight: 750;
+}
+
+.letter__body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 18px 22px;
+}
+
+.letter__photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 6px solid var(--sheet);
+}
+
+.letter__words {
+  font-size: 23px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.letter__language {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.letter__original summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--navy);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* The dotted border is the stamp's perforated edge, in the colour of the paper behind it. */
+.stamp {
+  position: relative;
+  flex: none;
+  width: 92px;
+  height: 108px;
+  padding: 5px;
+  background: var(--sheet);
+  outline: 5px dotted var(--paper);
+  outline-offset: -3px;
+}
+
+.stamp__face {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stamp__face--letter {
+  display: grid;
+  place-items: center;
+  background: var(--navy);
+  color: #fff;
+  font-size: 44px;
+  font-weight: 700;
+}
+
+.postmark {
+  position: absolute;
+  left: -30px;
+  bottom: -10px;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  padding: 4px;
+  border: 2.5px solid var(--vermilion);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px var(--vermilion);
+  background: color-mix(in srgb, var(--paper) 82%, transparent);
+  color: var(--vermilion);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  transform: rotate(-12deg);
+}
+
+/* Player */
+.player__button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 76px;
+  padding: 12px 18px 12px 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.player__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--navy);
+}
+
+.player__icon svg {
+  width: 30px;
+  height: 30px;
+}
+
+.player__label {
+  flex: 1;
+}
+
+.player__time {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.player__progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: #fff;
+  transform-origin: left;
+  transition: transform 0.25s linear;
+}
+
+.player--quiet .player__button {
+  min-height: 64px;
+  background: var(--sheet);
+  color: var(--navy);
+  box-shadow: inset 0 0 0 2px var(--navy);
+}
+
+.player--quiet .player__icon {
+  width: 42px;
+  height: 42px;
+  background: var(--navy);
+  color: #fff;
+}
+
+.player--quiet .player__icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.player--quiet .player__progress {
+  background: var(--navy);
+}
+
+.player .note {
+  margin-top: 8px;
+}
+
+/* Recorder */
+.recorder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.recorder > .player {
+  width: 100%;
+}
+
+.record-button {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border: 4px solid var(--vermilion);
+  border-radius: 50%;
+  background: var(--sheet);
+  cursor: pointer;
+}
+
+.record-button__shape {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: var(--vermilion);
+  transition: transform 0.2s, border-radius 0.2s;
+}
+
+.record-button--on .record-button__shape {
+  border-radius: 24%;
+  transform: scale(0.55);
+}
+
+.record-button--on {
+  animation: listening 1.6s ease-out infinite;
+}
+
+.record-button:disabled {
+  opacity: 0.55;
+}
+
+.recorder__status {
+  font-size: 20px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.recorder__time {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes listening {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--vermilion) 45%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 26px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
