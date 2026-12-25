@@ -21,8 +21,14 @@ export default defineConfig({
   build: {
     rollupOptions: {
       // The guest page is its own small entry, so Dadi never downloads the whole app.
-      input: { guest: "guest.html", record: "record.html" },
+      input: { guest: "guest.html", record: "record.html", chat: "chat.html" },
     },
   },
-  test: { environment: "jsdom", setupFiles: "tests/setup.ts", restoreMocks: true },
+  test: {
+    environment: "jsdom",
+    setupFiles: "tests/setup.ts",
+    restoreMocks: true,
+    // Times are shown in the phone's own zone, so the tests need a fixed one.
+    env: { TZ: "Asia/Kolkata" },
+  },
 });

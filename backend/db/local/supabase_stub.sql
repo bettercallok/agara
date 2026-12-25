@@ -1,4 +1,4 @@
--- The parts of Supabase our migrations lean on, for a plain Postgres.
+-- The parts of Supabase our migrations lean on, for a plain Postgres. Never run it on Supabase.
 do $$ begin
   if not exists (select from pg_roles where rolname = 'authenticated') then
     create role authenticated; create role anon;

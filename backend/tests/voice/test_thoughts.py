@@ -1,10 +1,13 @@
 import io
-from uuid import uuid4
+from dataclasses import replace
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.features.thoughts.models import now
+from app.features.thoughts.service import STUCK_AFTER
 from app.voice.context import signed_in_user
 
 from ..conftest import NANI, WEBM, send
@@ -115,3 +118,25 @@ def test_file_links_cannot_be_changed(om):
 def test_without_login_wired_up_everyone_is_refused(app):
     del app.dependency_overrides[signed_in_user]
     assert TestClient(app).get("/v1/thoughts").status_code == 401
+
+
+def test_words_lost_to_a_restart_can_be_started_again(om, context):
+    thought = send(om).json()
+    url = f"/v1/thoughts/{thought['id']}"
+
+    def lose_the_job(since):
+        lost = {"words": None, "words_state": "pending", "updated_at": since}
+        row = context.thoughts.rows[UUID(thought["id"])]
+        context.thoughts.rows[row.id] = replace(row, **lost)
+
+    # It may still be working, so there is nothing to offer yet.
+    lose_the_job(now())
+    assert om.get(url).json()["can_retry"] is False
+    assert om.post(f"{url}/words").json()["words_state"] == "pending"
+    assert om.get(url).json()["words"] is None
+
+    lose_the_job(now() - STUCK_AFTER * 2)
+    assert om.get(url).json()["can_retry"] is True
+    om.post(f"{url}/words")
+    done = om.get(url).json()
+    assert done["words"] == "I reached home" and done["can_retry"] is False

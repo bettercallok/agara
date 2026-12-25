@@ -24,6 +24,11 @@ _ACTION: dict[str, dict[Kind, str]] = {
 }
 _NO_APP = {"hi": "कोई ऐप नहीं चाहिए।", "en": "No app needed."}
 _SHARE = {"hi": "{nickname}, यह आपके लिए है 💙", "en": "{nickname}, this is for you 💙"}
+# Hindi verbs would need the sender's gender here, so this is said without one.
+_SHARE_TIMES = {
+    "hi": "{nickname}, {name} से बात करने का समय चुनिए 💙",
+    "en": "{nickname}, pick a time to talk to {name} 💙",
+}
 
 # For a link that no longer works, so the preview gives nothing away.
 CLOSED = Preview("en", "AI Atlas", "Small thoughts between people who love each other.")
@@ -33,8 +38,10 @@ def _interface(language: str) -> str:
     return "hi" if language == "hi-IN" else "en"
 
 
-def share_message(person: Person, url: str) -> str:
-    return f"{_SHARE[_interface(person.language)].format(nickname=person.nickname)}\n{url}"
+def share_message(person: Person, sender_name: str, url: str, asks_for_time: bool) -> str:
+    lines = _SHARE_TIMES if asks_for_time else _SHARE
+    line = lines[_interface(person.language)].format(nickname=person.nickname, name=sender_name)
+    return f"{line}\n{url}"
 
 
 def preview(sender_name: str, nickname: str, language: str, kind: Kind) -> Preview:

@@ -45,6 +45,21 @@ class Thought:
     updated_at: datetime = field(default_factory=now)
 
 
+class SeenThought(BaseModel):
+    """What the person it was sent to may see. No IDs."""
+
+    kind: Kind
+    voice_url: str | None
+    duration_ms: int | None
+    photo_url: str | None
+    words: str | None
+    words_language: str | None
+    translation: str | None
+    listener_language: str | None
+    read_aloud_url: str | None
+    words_state: WordsState
+
+
 class ThoughtOut(BaseModel):
     id: UUID
     person_id: UUID
@@ -60,6 +75,8 @@ class ThoughtOut(BaseModel):
     listener_language: str | None
     read_aloud_url: str | None
     words_state: WordsState
+    # The words failed, or their job was lost, so "try again" will do something.
+    can_retry: bool
     sent_at: datetime | None
     opened_at: datetime | None
     created_at: datetime

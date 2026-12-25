@@ -13,7 +13,7 @@ from app.voice.languages import normalise
 from app.voice.media import clean_photo, voice_extension
 from app.voice.pipeline import Voice, carry
 
-from .models import MAX_SECONDS, MAX_WORDS, Kind, Side, Thought, ThoughtOut, now
+from .models import MAX_SECONDS, MAX_WORDS, Kind, SeenThought, Side, Thought, ThoughtOut, now
 
 log = logging.getLogger("agara.thoughts")
 
@@ -79,12 +79,12 @@ async def _keep_content(ctx: VoiceContext, folder: str, new: NewThought) -> dict
     if new.kind == "voice":
         if not new.file:
             raise Refused("The recording is missing. Please record it again.")
-        # A little slack, because phones stop a recording slightly late.
-        if new.duration_ms is not None and not 0 < new.duration_ms <= (MAX_SECONDS + 1) * 1000:
-            raise Refused(f"A voice note can be up to {MAX_SECONDS} seconds long.")
+        length = checked_length(new.duration_ms)
         path = f"{folder}/voice{voice_extension(new.file)}"
         await ctx.files.put(path, new.file)
-        return {"voice_path": path, "duration_ms": new.duration_ms}
+        # A note from the chat comes with its words, as the agent has listened to it already.
+        words = tidy_words(new.words)
+        return {"voice_path": path, "duration_ms": length, "words": words}
 
     if not new.file:
         raise Refused("Pick a photo first.")
@@ -93,6 +93,13 @@ async def _keep_content(ctx: VoiceContext, folder: str, new: NewThought) -> dict
     await ctx.files.put(path, await clean_photo(new.file))
     # A photo with no caption has no words to look for.
     return {"photo_path": path, "words": caption, "words_state": "pending" if caption else "ready"}
+
+
+def checked_length(duration_ms: int | None) -> int | None:
+    # A little slack, because phones stop a recording slightly late.
+    if duration_ms is not None and not 0 < duration_ms <= (MAX_SECONDS + 1) * 1000:
+        raise Refused(f"A voice note can be up to {MAX_SECONDS} seconds long.")
+    return duration_ms
 
 
 def tidy_words(words: str | None) -> str | None:
@@ -170,10 +177,12 @@ async def correct_words(ctx: VoiceContext, owner_id: UUID, thought_id: UUID, wor
 
 async def try_words_again(ctx: VoiceContext, owner_id: UUID, thought_id: UUID) -> Thought:
     thought = await get(ctx, owner_id, thought_id)
-    stuck = thought.words_state == "pending" and now() - thought.updated_at > STUCK_AFTER
-    if thought.words_state in ("failed", "partial") or stuck:
-        return await _redo(ctx, thought)
-    return thought
+    return await _redo(ctx, thought) if can_retry(thought) else thought
+
+
+def can_retry(thought: Thought) -> bool:
+    is_stuck = thought.words_state == "pending" and now() - thought.updated_at > STUCK_AFTER
+    return is_stuck or thought.words_state in ("failed", "partial")
 
 
 async def _redo(ctx: VoiceContext, thought: Thought, **changes: Any) -> Thought:
@@ -210,9 +219,15 @@ async def show(ctx: VoiceContext, thought: Thought) -> ThoughtOut:
         voice_url=await link(thought.voice_path),
         photo_url=await link(thought.photo_path),
         read_aloud_url=await link(thought.read_aloud_path),
+        can_retry=can_retry(thought),
         **{
             name: getattr(thought, name)
             for name in ThoughtOut.model_fields
-            if not name.endswith("_url")
+            if not name.endswith("_url") and name != "can_retry"
         },
     )
+
+
+async def show_receiver(ctx: VoiceContext, thought: Thought) -> SeenThought:
+    shown = await show(ctx, thought)
+    return SeenThought(**{name: getattr(shown, name) for name in SeenThought.model_fields})

@@ -1,4 +1,4 @@
-"""The three Sarvam calls behind a cross-language thought.
+"""Every call we make to Sarvam: hearing, translating, reading aloud and understanding.
 
 Logs hold the purpose, time and result of a call. Never the words, the voice or a name.
 """
@@ -10,19 +10,28 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
+
+from . import budget
 
 log = logging.getLogger("agara.voice")
 
 STT_MODEL = "saaras:v4"
 TRANSLATE_MODEL = "mayura:v1"
 TTS_MODEL = "bulbul:v4-flash"
+CHAT_MODEL = "sarvam-105b"
+
+CHAT_PATH = "/v2/chat/completions"
+# The reason given when we have spent enough on Sarvam for one day.
+DAILY_LIMIT = "daily_limit"
 
 MAX_TRANSLATE_CHARS = 1000
 MAX_SPEAK_CHARS = 2500
 WAIT_SECONDS = 15
+# Understanding takes about a second. Now and then one call hangs, and a second one does not.
+WAIT_TO_UNDERSTAND = 6
 _RETRY = {429, 500, 502, 503}
 
 _EXTENSIONS = {
@@ -65,10 +74,12 @@ class Sarvam:
         api_key: str,
         base_url: str = "https://api.sarvam.ai",
         voice: str | None = None,
+        limit: budget.DailyLimit | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         retry_after: float = 0.8,
     ):
         self._voice = voice
+        self._limit = limit
         self._retry_after = retry_after
         self._http = httpx.AsyncClient(
             base_url=base_url,
@@ -91,7 +102,11 @@ class Sarvam:
             fields["keyterms"] = json.dumps(terms, ensure_ascii=False)
         name = f"note.{_EXTENSIONS.get(plain, 'webm')}"
         body = await self._post(
-            "transcribe", "/speech-to-text", data=fields, files={"file": (name, audio, plain)}
+            "transcribe",
+            "/speech-to-text",
+            budget.LISTEN,
+            data=fields,
+            files={"file": (name, audio, plain)},
         )
         text = _text(body, "transcript")
         if not text:
@@ -117,7 +132,7 @@ class Sarvam:
             payload |= {"mode": "modern-colloquial", "output_script": "fully-native"}
         if speaker_gender:
             payload["speaker_gender"] = speaker_gender
-        body = await self._post("translate", "/translate", json=payload)
+        body = await self._post("translate", "/translate", budget.letters(text), json=payload)
         translated = _text(body, "translated_text")
         if not translated:
             raise SpeechError("bad_answer")
@@ -137,7 +152,7 @@ class Sarvam:
         }
         if self._voice:
             payload["speaker"] = self._voice
-        body = await self._post("speak", "/text-to-speech", json=payload)
+        body = await self._post("speak", "/text-to-speech", budget.letters(text), json=payload)
         try:
             audio = b"".join(base64.b64decode(part, validate=True) for part in body["audios"])
         except (KeyError, TypeError, ValueError, binascii.Error):
@@ -146,7 +161,47 @@ class Sarvam:
             raise SpeechError("bad_answer")
         return audio
 
-    async def _post(self, purpose: str, path: str, **request) -> dict:
+    async def fill_in(self, form: dict[str, Any], instructions: str, said: str) -> dict[str, Any]:
+        """Read `said`, and answer in exactly the shape of `form`, a JSON schema."""
+        payload = {
+            "model": CHAT_MODEL,
+            "messages": [
+                {"role": "system", "content": instructions},
+                {"role": "user", "content": said},
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "form", "strict": True, "schema": form},
+            },
+            # As quick as no thinking at all in our tests, and a little more often right.
+            "reasoning_effort": "low",
+            "temperature": 0,
+            "max_tokens": 1500,
+        }
+        body = await self._post(
+            "understand",
+            CHAT_PATH,
+            budget.UNDERSTAND,
+            retry_timeout=True,
+            json=payload,
+            timeout=WAIT_TO_UNDERSTAND,
+        )
+        try:
+            choice = body["choices"][0]
+            filled = json.loads(choice["message"]["content"])
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise SpeechError("bad_answer") from None
+        # "length" means the answer was cut off.
+        if choice.get("finish_reason") != "stop" or not isinstance(filled, dict):
+            raise SpeechError("bad_answer")
+        return filled
+
+    async def _post(
+        self, purpose: str, path: str, paise: int, retry_timeout: bool = False, **request
+    ) -> dict:
+        if self._limit and not await self._limit.allows(paise):
+            log.warning("model_call purpose=%s result=%s", purpose, DAILY_LIMIT)
+            raise SpeechError(DAILY_LIMIT)
         for attempt in (1, 2):
             started = time.monotonic()
             reason = "unreachable"
@@ -155,7 +210,7 @@ class Sarvam:
                 response = await self._http.post(path, **request)
             except httpx.TimeoutException:
                 # Waiting another 15 seconds rarely helps someone holding a phone.
-                reason, retry = "timeout", False
+                reason, retry = "timeout", retry_timeout
             except httpx.HTTPError:
                 pass
             else:

@@ -6,6 +6,7 @@ import logging
 import httpx
 import pytest
 
+from app.voice.budget import DailyLimit, MemorySpend
 from app.voice.sarvam import Sarvam, SpeechError
 
 
@@ -103,3 +104,86 @@ def test_logs_never_hold_what_was_said(caplog):
 def test_a_strange_answer_is_an_error_not_a_crash(body):
     with pytest.raises(SpeechError):
         asyncio.run(client(lambda r: httpx.Response(200, json=body)).speak("hi", "hi-IN"))
+
+
+FORM = {"type": "object", "properties": {"day": {"type": "string"}}}
+
+
+def filled_in(content, finish_reason="stop"):
+    choice = {"message": {"content": content}, "finish_reason": finish_reason}
+    return httpx.Response(200, json={"choices": [choice]})
+
+
+def test_a_form_is_filled_in_strictly():
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content), path=request.url.path)
+        return filled_in('{"day": "sunday"}')
+
+    filled = asyncio.run(client(handler).fill_in(FORM, "Fill it in.", "Sunday please"))
+    assert filled == {"day": "sunday"}
+    assert seen["path"] == "/v2/chat/completions" and seen["model"] == "sarvam-105b"
+    assert seen["response_format"]["json_schema"] == {
+        "name": "form",
+        "strict": True,
+        "schema": FORM,
+    }
+    assert [m["role"] for m in seen["messages"]] == ["system", "user"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        filled_in('{"day": "sun', "length"),
+        filled_in('{"day": "sunday"}', "length"),
+        filled_in("[]"),
+        filled_in(None),
+        httpx.Response(200, json={"choices": []}),
+    ],
+)
+def test_a_half_filled_form_is_an_error(answer):
+    with pytest.raises(SpeechError) as error:
+        asyncio.run(client(lambda r: answer).fill_in(FORM, "", ""))
+    assert error.value.reason == "bad_answer"
+
+
+def test_nothing_is_called_once_the_day_is_spent():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json={"translated_text": "नमस्ते"})
+
+    async def go():
+        sarvam = Sarvam(
+            "test-key",
+            limit=DailyLimit(MemorySpend(), rupees=1),
+            transport=httpx.MockTransport(handler),
+        )
+        await sarvam.translate("a" * 400, "en-IN", "hi-IN")  # 80 paise
+        await sarvam.translate("a" * 400, "en-IN", "hi-IN")
+
+    with pytest.raises(SpeechError) as error:
+        asyncio.run(go())
+    assert error.value.reason == "daily_limit" and calls == ["/translate"]
+
+
+@pytest.mark.parametrize(
+    "call, tries",
+    [
+        (lambda sarvam: sarvam.fill_in(FORM, "", ""), 2),
+        (lambda sarvam: sarvam.translate("hello", "en-IN", "hi-IN"), 1),
+    ],
+)
+def test_only_the_quick_call_is_tried_again_after_a_timeout(call, tries):
+    count = 0
+
+    def handler(request):
+        nonlocal count
+        count += 1
+        raise httpx.ReadTimeout("slow")
+
+    with pytest.raises(SpeechError) as error:
+        asyncio.run(call(client(handler)))
+    assert count == tries and error.value.reason == "timeout"

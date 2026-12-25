@@ -50,3 +50,29 @@
   display: grid;
   gap: 12px;
 }
+
+.tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.tick input {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 1px 0 0;
+  accent-color: var(--navy);
+}
+
+.tick__note {
+  display: block;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--ink-soft);
+}

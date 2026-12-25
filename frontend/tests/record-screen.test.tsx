@@ -42,7 +42,7 @@ function serve(routes: Routes) {
   return calls;
 }
 
-const LINK = { url: "https://atlas.test/g/x", whatsapp_url: "https://wa.me/?text=x" };
+const LINK = { url: "https://atlas.test/g/x", whatsapp_url: "https://wa.me/?text=x", my_phone: null, opens_chat: false };
 const ROUTES: Routes = {
   "GET /v1/thoughts?person_id=dadi": () => json([]),
   "POST /v1/thoughts": () => json(thought(), 201),
@@ -64,10 +64,54 @@ test("a line becomes a WhatsApp link, with a preview of what she will see", asyn
   expect(screen.getByText("मैं घर पहुँच गया").lang).toBe("hi-IN");
 });
 
+test("after a missed call there is something ready to say, and nothing to type", async () => {
+  serve({
+    ...ROUTES,
+    "POST /v1/thoughts/t1/link": () => json({ ...LINK, opens_chat: true }, 201),
+  });
+  const freeUntil = new Date(2026, 11, 27, 21);
+  render(<RecordScreen person={DADI} myName="Om" missedCall={{ freeUntil }} />);
+  expect(screen.getByRole("heading").textContent).toBe("Dadi didn't pick up? Leave a few words.");
+  const line = "I just tried to call you. I'm free till 9 pm. Call me when you can.";
+  expect(screen.getByText(line)).toBeTruthy();
+
+  fireEvent.click(screen.getByLabelText("Write"));
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(line);
+  fireEvent.click(screen.getByRole("button", { name: "Get it ready for Dadi" }));
+  expect(await screen.findByText("WhatsApp opens on your chat with Dadi. Press send.")).toBeTruthy();
+
+  // The next thought has nothing to do with the call.
+  fireEvent.click(screen.getByRole("button", { name: "Send another thought" }));
+  expect(screen.getByRole("heading").textContent).toBe("A thought for Dadi");
+});
+
+test("sharing your number is off until you choose it", async () => {
+  let answer = () => json({}, 503);
+  const calls = serve({
+    ...ROUTES,
+    "POST /v1/thoughts/t1/link": () => json({ ...LINK, my_phone: "+919876543210" }, 201),
+    "PATCH /v1/thoughts/t1/link": () => answer(),
+  });
+  await writeLine();
+  const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: /Let Dadi call me/ });
+  expect(box.checked).toBe(false);
+  expect(calls).not.toContain("PATCH /v1/thoughts/t1/link");
+
+  // A choice that wasn't saved must not look saved.
+  fireEvent.click(box);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(box.checked).toBe(false);
+
+  answer = () => new Response(null, { status: 204 });
+  fireEvent.click(box);
+  await waitFor(() => expect(box.checked).toBe(true));
+});
+
 test("words that failed can be tried again, and the link still works", async () => {
   const calls = serve({
     ...ROUTES,
-    "POST /v1/thoughts": () => json(thought({ translation: null, words_state: "partial" }), 201),
+    "POST /v1/thoughts": () =>
+      json(thought({ translation: null, words_state: "partial", can_retry: true }), 201),
     "POST /v1/thoughts/t1/words": () => json(thought(), 202),
   });
   await writeLine();
@@ -75,6 +119,27 @@ test("words that failed can be tried again, and the link still works", async () 
   fireEvent.click(screen.getByRole("button", { name: "Try the words again" }));
   expect(await screen.findByText("मैं घर पहुँच गया")).toBeTruthy();
   expect(calls).toContain("POST /v1/thoughts/t1/words");
+});
+
+test("words lost to a restart stop saying they are on their way, and can be tried again", async () => {
+  const lost = { words: null, translation: null, words_state: "pending", can_retry: true } as const;
+  const reply = thought({ id: "r1", from_side: "them", opened_at: "2026-12-26T10:05:00Z", ...lost });
+  let answer = () => json({ detail: "" }, 503);
+  serve({
+    ...ROUTES,
+    "GET /v1/thoughts?person_id=dadi": () => json([reply]),
+    "POST /v1/thoughts/r1/words": () => answer(),
+  });
+  render(<RecordScreen person={DADI} myName="Om" />);
+  const again = await screen.findByRole("button", { name: "Try the words again" });
+  expect(screen.queryByText("Writing down the words…")).toBeNull();
+
+  fireEvent.click(again);
+  expect((await screen.findByRole("alert")).textContent).toBe("That didn't work. Please try again.");
+  answer = () => json(thought({ ...reply, words: "घर आओ", words_state: "ready", can_retry: false }), 202);
+  fireEvent.click(again);
+  expect(await screen.findByText("घर आओ")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try the words again" })).toBeNull();
 });
 
 test("a refusal shows the reason the backend gave", async () => {

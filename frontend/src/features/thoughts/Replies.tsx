@@ -4,6 +4,7 @@ import { ThoughtContent } from "../../voice/ThoughtContent";
 import { useLiveThought } from "../../voice/thought";
 import { useWords } from "../../voice/words";
 import { getThought, listThoughts, markOpened, type Person, type Thought } from "./api";
+import { RetryWords } from "./RetryWords";
 
 const CHECK_EVERY_MS = 10_000;
 
@@ -46,16 +47,24 @@ export function Replies({ person, myName }: RepliesProps) {
 }
 
 function Reply({ initial, person, myName }: RepliesProps & { initial: Thought }) {
+  const words = useWords();
   const load = useCallback(() => getThought(initial.id), [initial.id]);
-  const { thought, renew } = useLiveThought(initial, load);
+  const { thought, setThought, renew } = useLiveThought(initial, load);
 
   useEffect(() => {
     if (!initial.opened_at) void markOpened(initial.id).catch(() => undefined);
   }, [initial.id, initial.opened_at]);
 
   return (
-    <Letter from={person.nickname} to={myName} date={new Date(thought.created_at)}>
-      <ThoughtContent thought={thought} from={person.nickname} renew={renew} />
-    </Letter>
+    <div className="stack">
+      <Letter from={person.nickname} to={myName} date={new Date(thought.created_at)}>
+        <ThoughtContent thought={thought} from={person.nickname} renew={renew} />
+      </Letter>
+      <RetryWords
+        thought={thought}
+        note={words.sent.noReplyWords(person.nickname)}
+        onRetried={setThought}
+      />
+    </div>
   );
 }

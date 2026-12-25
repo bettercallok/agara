@@ -11,14 +11,20 @@ import { type Person, type Thought, THOUGHTS_PATH } from "./api";
 const KINDS: Kind[] = ["voice", "photo", "text"];
 const MAX_WORDS = 800;
 
+export interface MissedCall {
+  /** When the person who called stops being free, if we know. */
+  freeUntil?: Date;
+}
+
 interface ComposeProps {
   person: Person;
+  missedCall?: MissedCall;
   onKept: () => void;
   onReady: (thought: Thought) => void;
 }
 
 /** Record a voice note, choose a photo or write a line. */
-export function Compose({ person, onKept, onReady }: ComposeProps) {
+export function Compose({ person, missedCall, onKept, onReady }: ComposeProps) {
   const words = useWords();
   const [kind, setKind] = useState<Kind>("voice");
   const [isSending, setIsSending] = useState(false);
@@ -41,12 +47,16 @@ export function Compose({ person, onKept, onReady }: ComposeProps) {
     }
   }
 
+  const title = missedCall
+    ? words.compose.missedTitle(person.nickname)
+    : words.compose.title(person.nickname);
+  const starter = missedCall && words.compose.missedLine(timeOf(missedCall.freeUntil, words.locale));
   const sendLabel = isSending ? words.compose.preparing : words.compose.prepare(person.nickname);
   return (
     <>
-      <h1 className="title">{words.compose.title(person.nickname)}</h1>
+      <h1 className="title">{title}</h1>
       <fieldset className="kinds" disabled={isSending}>
-        <legend className="sr-only">{words.compose.title(person.nickname)}</legend>
+        <legend className="sr-only">{title}</legend>
         {KINDS.map((choice) => (
           <label key={choice} className="kinds__choice">
             <input
@@ -61,11 +71,18 @@ export function Compose({ person, onKept, onReady }: ComposeProps) {
       </fieldset>
 
       {kind === "voice" && (
-        <Recorder
-          sendLabel={sendLabel}
-          isSending={isSending}
-          onSend={({ blob, durationMs }) => void send({ duration_ms: String(durationMs) }, blob)}
-        />
+        <>
+          {starter && (
+            <p className="note">
+              {words.compose.couldSay} <q>{starter}</q>
+            </p>
+          )}
+          <Recorder
+            sendLabel={sendLabel}
+            isSending={isSending}
+            onSend={({ blob, durationMs }) => void send({ duration_ms: String(durationMs) }, blob)}
+          />
+        </>
       )}
       {kind === "photo" && (
         <PhotoForm
@@ -77,6 +94,7 @@ export function Compose({ person, onKept, onReady }: ComposeProps) {
       {kind === "text" && (
         <LineForm
           label={words.compose.line(person.nickname)}
+          starter={starter}
           sendLabel={sendLabel}
           isSending={isSending}
           onSend={(line) => void send({ words: line })}
@@ -95,15 +113,22 @@ export function Compose({ person, onKept, onReady }: ComposeProps) {
   );
 }
 
+function timeOf(date: Date | undefined, locale: string): string | undefined {
+  if (!date) return undefined;
+  const minute = date.getMinutes() ? "2-digit" : undefined;
+  return new Intl.DateTimeFormat(locale, { hour: "numeric", minute }).format(date);
+}
+
 interface LineFormProps {
   label: string;
+  starter?: string;
   sendLabel: string;
   isSending: boolean;
   onSend: (line: string) => void;
 }
 
-function LineForm({ label, sendLabel, isSending, onSend }: LineFormProps) {
-  const [line, setLine] = useState("");
+function LineForm({ label, starter = "", sendLabel, isSending, onSend }: LineFormProps) {
+  const [line, setLine] = useState(starter);
   return (
     <form
       className="stack"

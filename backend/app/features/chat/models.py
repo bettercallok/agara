@@ -1,0 +1,198 @@
+"""The chat between a person and their agent.
+
+A card is kept as the few facts behind it. What a person sees is worked out each time, so an
+old card always shows how things stand now.
+"""
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.agent.understand import Intent, Request
+from app.features.moments.models import Way, now
+from app.features.thoughts.models import SeenThought
+
+Author = Literal["me", "agent"]
+# Why the agent asks who is meant.
+WhyWho = Literal["nobody_named", "not_in_circle", "not_heard", "no_answer", "daily_limit"]
+
+
+class _Kept(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+
+class WhoCard(_Kept):
+    """Asks who they mean. Tapping a name needs no AI."""
+
+    kind: Literal["who"] = "who"
+    why: WhyWho
+    request: Request
+
+
+class PlanCard(_Kept):
+    """What the agent understood. Nothing is sent before the person says yes."""
+
+    kind: Literal["plan"] = "plan"
+    request: Request
+    # Times to offer. Empty when only a thought is sent.
+    options: list[datetime] = []
+    way: Way = "meet"
+
+
+class NoTimesCard(_Kept):
+    """Nothing fits what they asked for. They can say another day."""
+
+    kind: Literal["no_times"] = "no_times"
+    request: Request
+
+
+class CallCard(_Kept):
+    """Someone to ring themselves, now or at `best_time`."""
+
+    kind: Literal["call"] = "call"
+    person_id: UUID
+    best_time: datetime | None = None
+
+
+class MomentCard(_Kept):
+    """A request to talk, for either of the two people."""
+
+    kind: Literal["moment"] = "moment"
+    moment_id: UUID
+
+
+class ThoughtCard(_Kept):
+    """A thought that was sent, or one that arrived. It may belong to the other person."""
+
+    kind: Literal["thought"] = "thought"
+    thought_id: UUID
+    owner_id: UUID
+
+
+class HelpCard(_Kept):
+    """What the agent can do, for anything it can't."""
+
+    kind: Literal["help"] = "help"
+    why: Literal["not_understood", "nobody_yet"]
+
+
+Card = Annotated[
+    WhoCard | PlanCard | NoTimesCard | CallCard | MomentCard | ThoughtCard | HelpCard,
+    Field(discriminator="kind"),
+]
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    """One row. The person's messages have words or a voice, and the agent's have a card."""
+
+    owner_id: UUID
+    author: Author
+    words: str | None = None
+    voice_path: str | None = None
+    duration_ms: int | None = None
+    card: Card | None = None
+    id: UUID = field(default_factory=uuid4)
+    created_at: datetime = field(default_factory=now)
+
+
+class Choice(BaseModel):
+    person_id: UUID
+    nickname: str
+
+
+class WhoOut(BaseModel):
+    kind: Literal["who"] = "who"
+    why: WhyWho
+    name_said: str | None
+    people: list[Choice]
+
+
+class PlanOut(BaseModel):
+    kind: Literal["plan"] = "plan"
+    intent: Intent
+    nickname: str
+    language: str
+    # They have the app, so it reaches their own chat. Otherwise it goes by WhatsApp.
+    has_app: bool
+    minutes: int | None
+    options: list[datetime]
+    way: Way
+    words_to_send: str | None
+    # The note that would go along, and what is said in it.
+    voice_url: str | None
+    voice_ms: int | None
+    voice_words: str | None
+
+
+class NoTimesOut(BaseModel):
+    kind: Literal["no_times"] = "no_times"
+    nickname: str
+
+
+class CallOut(BaseModel):
+    kind: Literal["call"] = "call"
+    nickname: str
+    phone: str | None
+    best_time: datetime | None
+
+
+class MomentOut(BaseModel):
+    kind: Literal["moment"] = "moment"
+    moment_id: UUID
+    # The other person, as this person knows them.
+    nickname: str
+    is_mine: bool
+    has_app: bool
+    minutes: int
+    way: Way
+    state: Literal["asking", "agreed", "none_suited", "over"]
+    options: list[datetime]
+    chosen_start: datetime | None
+    join_url: str | None
+    thought: SeenThought | None
+    # For making the WhatsApp link. Only its own sender gets it.
+    thought_id: UUID | None
+
+
+class ThoughtCardOut(BaseModel):
+    kind: Literal["thought"] = "thought"
+    nickname: str
+    is_mine: bool
+    has_app: bool
+    thought: SeenThought
+    thought_id: UUID | None
+
+
+class HelpOut(BaseModel):
+    kind: Literal["help"] = "help"
+    why: Literal["not_understood", "nobody_yet"]
+
+
+CardOut = Annotated[
+    WhoOut | PlanOut | NoTimesOut | CallOut | MomentOut | ThoughtCardOut | HelpOut,
+    Field(discriminator="kind"),
+]
+
+
+class MessageOut(BaseModel):
+    id: UUID
+    author: Author
+    words: str | None
+    voice_url: str | None
+    duration_ms: int | None
+    card: CardOut | None
+    created_at: datetime
+
+
+class PersonIn(BaseModel):
+    person_id: UUID
+
+
+class YesIn(BaseModel):
+    """The words to send. Without them, the voice note from the chat goes instead."""
+
+    words: str | None = None

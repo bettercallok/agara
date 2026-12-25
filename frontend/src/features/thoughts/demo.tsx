@@ -8,14 +8,25 @@ import { RecordScreen } from "./RecordScreen";
 function Demo() {
   const [people, setPeople] = useState<Person[]>([]);
   const [chosen, setChosen] = useState<Person | null>(null);
+  const [isMissedCall, setIsMissedCall] = useState(false);
   useEffect(() => {
     void request<Person[]>("/v1/people").then(setPeople);
   }, []);
 
-  if (chosen) return <RecordScreen person={chosen} myName="Om" />;
+  if (chosen) {
+    return <RecordScreen person={chosen} myName="Om" missedCall={isMissedCall ? {} : undefined} />;
+  }
   return (
     <main className="screen">
       <h1 className="title">Who are you thinking of?</h1>
+      <label className="tick">
+        <input
+          type="checkbox"
+          checked={isMissedCall}
+          onChange={(event) => setIsMissedCall(event.target.checked)}
+        />
+        <span>I just called, and they didn't pick up</span>
+      </label>
       <div className="people">
         {people.map((person) => (
           <button

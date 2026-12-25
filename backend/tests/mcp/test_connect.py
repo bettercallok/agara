@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from uuid import uuid4
 
 import httpx2
@@ -83,11 +84,14 @@ def test_list_circle_shows_only_this_persons_circle(call):
     assert nicknames(OM) == ["Dadi"] and nicknames(RIYA) == ["Nani"]
 
 
-def test_a_yes_sends_once(call, approvals, om, note):
+def test_a_yes_sends_once(call, approvals, om, note, context):
+    context.directory.circles = {OM: [replace(DADI, whatsapp_phone="+919876543210")]}
     arguments = note | {"approval_id": str(approvals.approve(OM, "send_thought", note))}
     first = call("send_thought", arguments)
     assert not first.is_error
-    assert first.structured_content["whatsapp_url"].startswith("https://wa.me/")
+    # The agent gets a link that works, but not Dadi's number.
+    assert first.structured_content["whatsapp_url"].startswith("https://wa.me/?text=")
+    assert "98765" not in str(first)
     assert om.get(f"/v1/thoughts/{note['content_id']}").json()["sent_at"]
     assert call("send_thought", arguments).is_error
 

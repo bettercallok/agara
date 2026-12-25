@@ -23,6 +23,9 @@ class GuestLinkStore(Protocol):
     async def revoke(self, owner_id: UUID, thought_id: UUID) -> None:
         """Stop every link to this thought."""
 
+    async def share_phone(self, owner_id: UUID, thought_id: UUID, is_shared: bool) -> None:
+        """Show or hide the sender's number on every link to this thought."""
+
 
 class MemoryGuestLinks:
     def __init__(self):
@@ -35,9 +38,15 @@ class MemoryGuestLinks:
         return self.rows.get(token_hash)
 
     async def revoke(self, owner_id, thought_id):
+        self._change(owner_id, thought_id, revoked_at=now())
+
+    async def share_phone(self, owner_id, thought_id, is_shared):
+        self._change(owner_id, thought_id, share_phone=is_shared)
+
+    def _change(self, owner_id, thought_id, **changes):
         for key, link in self.rows.items():
             if (link.owner_id, link.thought_id) == (owner_id, thought_id) and not link.revoked_at:
-                self.rows[key] = replace(link, revoked_at=now())
+                self.rows[key] = replace(link, **changes)
 
 
 class PostgresGuestLinks:
@@ -67,4 +76,12 @@ class PostgresGuestLinks:
                 "update guest_links set revoked_at = now()"
                 " where owner_id = %s and thought_id = %s and revoked_at is null",
                 (owner_id, thought_id),
+            )
+
+    async def share_phone(self, owner_id, thought_id, is_shared):
+        async with self._pool.connection() as db:
+            await db.execute(
+                "update guest_links set share_phone = %s"
+                " where owner_id = %s and thought_id = %s and revoked_at is null",
+                (is_shared, owner_id, thought_id),
             )

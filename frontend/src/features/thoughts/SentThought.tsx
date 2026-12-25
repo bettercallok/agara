@@ -1,18 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Letter } from "../../voice/Letter";
 import { ThoughtContent } from "../../voice/ThoughtContent";
 import { useLiveThought } from "../../voice/thought";
 import { useWords } from "../../voice/words";
-import {
-  correctWords,
-  getThought,
-  type Person,
-  type Share,
-  shareThought,
-  stopSharing,
-  type Thought,
-  tryWordsAgain,
-} from "./api";
+import { correctWords, getThought, type Person, type Thought } from "./api";
+import { RetryWords } from "./RetryWords";
+import { ShareLink } from "./ShareLink";
 
 interface SentThoughtProps {
   initial: Thought;
@@ -26,7 +19,6 @@ export function SentThought({ initial, person, myName, onAnother }: SentThoughtP
   const words = useWords();
   const load = useCallback(() => getThought(initial.id), [initial.id]);
   const { thought, setThought, renew } = useLiveThought(initial, load);
-  const isUnfinished = thought.words_state === "failed" || thought.words_state === "partial";
 
   return (
     <>
@@ -37,20 +29,11 @@ export function SentThought({ initial, person, myName, onAnother }: SentThoughtP
         <Letter from={myName} to={person.nickname} date={new Date(thought.created_at)}>
           <ThoughtContent thought={thought} from={myName} renew={renew} />
         </Letter>
-        {isUnfinished && (
-          <>
-            <p className="note" role="status">
-              {words.sent.noWords(person.nickname)}
-            </p>
-            <button
-              type="button"
-              className="button button--quiet"
-              onClick={() => void tryWordsAgain(thought.id).then(setThought, () => undefined)}
-            >
-              {words.sent.tryAgain}
-            </button>
-          </>
-        )}
+        <RetryWords
+          thought={thought}
+          note={words.sent.noWords(person.nickname)}
+          onRetried={setThought}
+        />
         {thought.words && thought.words_state !== "pending" && (
           <FixWords
             key={thought.words}
@@ -64,87 +47,6 @@ export function SentThought({ initial, person, myName, onAnother }: SentThoughtP
         {words.sent.another}
       </button>
     </>
-  );
-}
-
-function ShareLink({ thoughtId, name }: { thoughtId: string; name: string }) {
-  const words = useWords();
-  const [share, setShare] = useState<Share | null>(null);
-  const [state, setState] = useState<"making" | "ready" | "copied" | "cancelled" | "failed">(
-    "making",
-  );
-
-  const make = useCallback(async () => {
-    setState("making");
-    try {
-      setShare(await shareThought(thoughtId));
-      setState("ready");
-    } catch {
-      setState("failed");
-    }
-  }, [thoughtId]);
-
-  useEffect(() => {
-    void make();
-  }, [make]);
-
-  if (state === "cancelled") {
-    return (
-      <p className="title" role="status">
-        {words.sent.cancelled}
-      </p>
-    );
-  }
-  if (state === "failed") {
-    return (
-      <div className="stack" role="alert">
-        <p className="note note--problem">{words.compose.failed}</p>
-        <button type="button" className="button button--main" onClick={() => void make()}>
-          {words.guest.tryAgain}
-        </button>
-      </div>
-    );
-  }
-  if (!share) {
-    return (
-      <p className="title" role="status">
-        {words.compose.preparing}
-      </p>
-    );
-  }
-  return (
-    <section className="stack">
-      <h1 className="title">{words.sent.title(name)}</h1>
-      <p className="note">{words.sent.body(name)}</p>
-      {/* A plain link, because phones block windows that a script opens. */}
-      <a className="button button--main" href={share.whatsapp_url} target="_blank" rel="noreferrer">
-        {words.sent.whatsapp}
-      </a>
-      <button
-        type="button"
-        className="button button--quiet"
-        onClick={() =>
-          void navigator.clipboard.writeText(share.url).then(
-            () => setState("copied"),
-            () => setState("failed"),
-          )
-        }
-      >
-        {state === "copied" ? words.sent.copied : words.sent.copy}
-      </button>
-      <button
-        type="button"
-        className="button button--plain"
-        onClick={() =>
-          void stopSharing(thoughtId).then(
-            () => setState("cancelled"),
-            () => setState("failed"),
-          )
-        }
-      >
-        {words.sent.cancelLink}
-      </button>
-    </section>
   );
 }
 

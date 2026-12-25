@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import type { GuestThought } from "../src/features/guest/api";
+import type { GuestMoment, GuestThought } from "../src/features/guest/api";
 import { GuestPage } from "../src/features/guest/GuestPage";
 import { json } from "./media";
 
 const thought = (changes: Partial<GuestThought> = {}): GuestThought => ({
   from_name: "Om",
   from_photo_url: null,
+  from_phone: null,
   nickname: "Dadi",
   listener_language: "hi-IN",
   kind: "voice",
@@ -20,6 +21,7 @@ const thought = (changes: Partial<GuestThought> = {}): GuestThought => ({
   words_state: "ready",
   sent_at: "2026-12-26T10:00:00Z",
   replied: false,
+  moment: null,
   ...changes,
 });
 
@@ -44,6 +46,19 @@ test("the real voice comes first, then the words in her language", async () => {
   expect(screen.getByText("मैं घर पहुँच गया").lang).toBe("hi-IN");
   expect(screen.getByText("यह कंप्यूटर की आवाज़ है, Om की नहीं।")).toBeTruthy();
   expect(document.documentElement.lang).toBe("hi-IN");
+});
+
+test("she can call Om in one tap, only when Om shared a number", async () => {
+  serve(() => json(thought()));
+  const { unmount } = show();
+  await screen.findByText("मैं घर पहुँच गया");
+  expect(screen.queryByRole("link")).toBeNull();
+  unmount();
+
+  serve(() => json(thought({ from_phone: "+919876543210" })));
+  show();
+  const call = await screen.findByRole("link", { name: "Om को फ़ोन करें" });
+  expect(call.getAttribute("href")).toBe("tel:+919876543210");
 });
 
 test("a voice opens at once and its words arrive later", async () => {
@@ -123,4 +138,57 @@ test("a dead link explains itself, and no signal offers another try", async () =
   answer = async () => json(thought());
   fireEvent.click(again);
   await waitFor(() => expect(screen.getByText("Om की आवाज़ सुनिए")).toBeTruthy());
+});
+
+const TIMES = ["2026-12-27T13:30:00Z", "2026-12-28T04:30:00Z"];
+const question: GuestMoment = {
+  minutes: 20,
+  options: TIMES,
+  chosen_start: null,
+  none_suited: false,
+  join_url: null,
+};
+
+/** Serves a letter with a question in it, and answers each tap with `settled`. */
+function serveQuestion(settled: () => Response) {
+  const taps: unknown[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (!path.endsWith("/time")) return json(thought({ moment: question }));
+    taps.push(JSON.parse(String(init?.body)));
+    return settled();
+  });
+  return taps;
+}
+
+test("Dadi taps a time, and sees what was agreed", async () => {
+  const link = "https://meet.google.com/abc-defg-hij";
+  const taps = serveQuestion(() =>
+    json({ ...question, options: [], chosen_start: TIMES[0], join_url: link }),
+  );
+  show();
+  expect(await screen.findByText("Om से 20 मिनट कब बात हो सकती है?")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /रविवार, 27 दिसंबर/ }));
+
+  expect(await screen.findByText("Om से बात तय हो गई")).toBeTruthy();
+  expect(screen.getByText(/रविवार, 27 दिसंबर, शाम .*बजे/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "कॉल में जुड़ें" }).getAttribute("href")).toBe(link);
+  expect(taps).toEqual([{ start: TIMES[0] }]);
+});
+
+test("when no time suits, Dadi is asked to say when", async () => {
+  const taps = serveQuestion(() => json({ ...question, options: [], none_suited: true }));
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "इनमें से कोई नहीं" }));
+  expect(await screen.findByText("इनमें से कोई समय ठीक नहीं")).toBeTruthy();
+  expect(taps).toEqual([{ start: null }]);
+  // She can still answer in her own voice.
+  expect(screen.getByRole("button", { name: "बोलकर जवाब दें" })).toBeTruthy();
+});
+
+test("a tap that did not arrive can be tried again, in her own language", async () => {
+  serveQuestion(() => json({ detail: "That time has passed." }, 422));
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: /रविवार/ }));
+  expect((await screen.findByRole("alert")).textContent).toBe("जवाब नहीं गया। फिर से कोशिश करें।");
+  expect(screen.getByRole("button", { name: /रविवार/ })).toHaveProperty("disabled", false);
 });

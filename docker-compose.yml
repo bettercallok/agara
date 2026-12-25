@@ -1,0 +1,38 @@
+# Postgres on this computer, so nobody needs a Supabase project to work. Local use only.
+#
+#   docker compose up -d --wait db             keeps its data until `docker compose down -v`
+#   docker compose up -d --wait test-db        for the tests, which wipe it every time
+
+name: agara
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  healthcheck:
+    # Over TCP, because Postgres only listens there once its first-time setup is done.
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+    interval: 1s
+    timeout: 3s
+    retries: 30
+
+services:
+  db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: agara
+      POSTGRES_PASSWORD: local
+    ports: ["127.0.0.1:54329:5432"]
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./backend/db/local:/docker-entrypoint-initdb.d:ro
+
+  test-db:
+    <<: *postgres
+    profiles: [test]
+    environment:
+      POSTGRES_DB: agara_test
+      POSTGRES_PASSWORD: local
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+
+volumes:
+  data:

@@ -14,10 +14,16 @@ export interface ThoughtView {
   listener_language: string | null;
   read_aloud_url: string | null;
   words_state: "pending" | "ready" | "partial" | "failed";
+  /** Only its owner learns this, and only they can start the words again. */
+  can_retry?: boolean;
 }
 
-const CHECK_EVERY_MS = 1500;
-const STOP_CHECKING_AFTER = 40;
+// Words usually arrive within seconds. After a minute we check slowly, for long enough to
+// learn that the job was lost and can be started again.
+const QUICK_CHECKS = 40;
+const ALL_CHECKS = 60;
+const QUICK_MS = 1500;
+const SLOW_MS = 15_000;
 
 interface LiveThought<T> {
   thought: T;
@@ -36,14 +42,14 @@ export function useLiveThought<T extends ThoughtView>(
   const isPending = thought.words_state === "pending";
 
   useEffect(() => {
-    if (!isPending || checks >= STOP_CHECKING_AFTER) return;
+    if (!isPending || checks >= ALL_CHECKS) return;
     let isCurrent = true;
     const timer = window.setTimeout(async () => {
       const fresh = await load().catch(() => null);
       if (!isCurrent) return;
       if (fresh) setThought((old) => keepLinks(old, fresh));
       setChecks((count) => count + 1);
-    }, CHECK_EVERY_MS);
+    }, checks < QUICK_CHECKS ? QUICK_MS : SLOW_MS);
     return () => {
       isCurrent = false;
       window.clearTimeout(timer);
