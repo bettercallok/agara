@@ -9,13 +9,15 @@ import { HttpError, request } from "./http";
 
 export interface Outgoing {
   clientId: string;
+  /** Who said it, so that it never goes out from someone else's account on the same phone. */
+  owner?: string;
   path: string;
   fields: Record<string, string>;
   file?: Blob;
   createdAt: number;
 }
 
-export type NewOutgoing = Omit<Outgoing, "clientId" | "createdAt">;
+export type NewOutgoing = Omit<Outgoing, "clientId" | "createdAt" | "owner">;
 
 export interface Delivered<T> {
   item: Outgoing;
@@ -25,9 +27,17 @@ export interface Delivered<T> {
 const DATABASE = "ai-atlas-voice";
 const STORE = "outbox";
 
+// Guests have no account.
+let owner = "";
+
+/** The shared app calls this with whoever is signed in. */
+export function setOutboxOwner(userId: string): void {
+  owner = userId;
+}
+
 /** Sends now. Resolves to "kept" when there is no connection, and `flush` will try again. */
 export async function sendOrKeep<T>(item: NewOutgoing): Promise<T | "kept"> {
-  const outgoing = { ...item, clientId: crypto.randomUUID(), createdAt: Date.now() };
+  const outgoing = { ...item, owner, clientId: crypto.randomUUID(), createdAt: Date.now() };
   // Private browsing can block storage. Sending still works, only without the safety net.
   await withStore("readwrite", (store) => store.put(outgoing)).catch(() => undefined);
   return deliver<T>(outgoing);
@@ -51,7 +61,9 @@ export async function flush<T>(path: string): Promise<Delivered<T>[]> {
 
 export async function waiting(path: string): Promise<Outgoing[]> {
   const all = await withStore<Outgoing[]>("readonly", (store) => store.getAll()).catch(() => []);
-  return all.filter((item) => item.path === path).sort((a, b) => a.createdAt - b.createdAt);
+  return all
+    .filter((item) => item.path === path && (item.owner ?? "") === owner)
+    .sort((a, b) => a.createdAt - b.createdAt);
 }
 
 async function deliver<T>(item: Outgoing): Promise<T | "kept"> {
@@ -65,7 +77,8 @@ async function deliver<T>(item: Outgoing): Promise<T | "kept"> {
     await forget(item);
     return answer;
   } catch (error) {
-    if (error instanceof HttpError && !error.isTemporary) {
+    // Signing in again fixes a 401, and nobody should lose their words over it.
+    if (error instanceof HttpError && !error.isTemporary && error.status !== 401) {
       await forget(item);
       throw error;
     }

@@ -22,9 +22,20 @@ export function setSignedInHeaders(source: HeaderSource): void {
   signedInHeaders = source;
 }
 
+/** The login header, for the other api client. */
+export const signedIn = async () => signedInHeaders();
+
+let onSignedOut: () => void = () => {};
+
+/** Called when the backend no longer accepts this login. */
+export function whenSignedOut(told: () => void): void {
+  onSignedOut = told;
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = { ...(await signedInHeaders()), ...(init.headers as Record<string, string>) };
   const response = await fetch(path, { ...init, headers });
+  if (response.status === 401) onSignedOut();
   if (!response.ok) throw new HttpError(response.status, await readDetail(response));
   return (response.status === 204 ? undefined : await response.json()) as T;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import "../../voice/voice.css";
 import "../thoughts/thoughts.css";
 import "./chat.css";
@@ -10,7 +10,7 @@ import { Composer } from "./Composer";
 import { useChat } from "./useChat";
 
 /** The chat with your agent. The home screen can show it in the middle, with cards around it. */
-export function ChatScreen() {
+export function ChatScreen({ title, corner }: { title?: string; corner?: ReactNode }) {
   const allWords = useWords();
   const words = allWords.chat;
   const chat = useChat();
@@ -24,7 +24,10 @@ export function ChatScreen() {
 
   return (
     <main className="screen chat">
-      <h1 className="title">{words.title}</h1>
+      <header className="chat__head">
+        <h1 className="title">{title ?? words.title}</h1>
+        {corner}
+      </header>
       {chat.hasFailed && (
         <div className="stack" role="alert">
           <p className="note note--problem">{words.offline}</p>

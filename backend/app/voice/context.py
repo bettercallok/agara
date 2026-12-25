@@ -6,7 +6,7 @@ signed-in user comes from the shared login through `signed_in_user`. See docs/vo
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import tzinfo
+from datetime import time, tzinfo
 from typing import TYPE_CHECKING, Annotated, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -62,6 +62,8 @@ class Profile:
     # With its country code. A guest sees it only on links where the user chose to share it.
     phone: str | None = None
     time_zone: tzinfo = INDIA
+    # From and until when their agent leaves them alone. It may pass midnight.
+    quiet_hours: tuple[time, time] | None = None
 
 
 class Directory(Protocol):

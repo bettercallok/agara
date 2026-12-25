@@ -11,6 +11,7 @@ from fastapi import FastAPI, Header
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.core.config import Settings
 from app.db.migrate import migrate
 from app.features.chat.queries import MemoryChat
 from app.features.guest.attempts import WrongGuesses
@@ -23,6 +24,13 @@ from app.voice.install import install_voice
 from app.voice.settings import VoiceSettings
 
 from .fakes import FakeReader, FakeSpeech
+
+# Tests never read your own .env, so they give the same answer on every computer.
+Settings.model_config["env_file"] = None
+VoiceSettings.model_config["env_file"] = None
+os.environ["APP_ENV"] = "development"
+for name in ("SUPABASE_URL", "DATABASE_URL", "SARVAM_API_KEY", "CALENDAR_PROVIDER"):
+    os.environ.pop(name, None)
 
 OM = UUID(int=1)
 RIYA = UUID(int=2)

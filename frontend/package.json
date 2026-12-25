@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build && node scripts/check-guest-size.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.2.0"

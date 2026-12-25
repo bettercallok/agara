@@ -1,38 +1,92 @@
-import { Link, Route, Routes } from "react-router-dom";
-import { NudgeScreen } from "./features/nudges/NudgeScreen";
+import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { useAccount, type SignedIn } from "./features/auth/useAccount";
+import { SetupScreen } from "./features/auth/SetupScreen";
+import { SignInScreen } from "./features/auth/SignInScreen";
+import { useAuthWords } from "./features/auth/words";
 import { MomentScreen } from "./features/calls/MomentScreen";
+import { ChatScreen } from "./features/chat/ChatScreen";
+import { NudgeScreen } from "./features/nudges/NudgeScreen";
+import { useWords, WordsProvider, wordsFor } from "./voice/words";
 
-/**
- * Demo shell for Gauravi's screens only.
- *
- * Om's ChatScreen is the real home, from feat/call-loop. This shell survives
- * so NudgeScreen + MomentScreen are still reachable in isolation while that
- * branch lands.
- */
+/** Sign in, then set up your agent, then talk to it. */
 export function App() {
+  const account = useAccount();
+  const words = wordsFor(
+    account.step === "signedIn" && account.me.account
+      ? account.me.account.language
+      : navigator.language,
+  );
+  document.documentElement.lang = words.locale;
   return (
-    <div style={{ fontFamily: "system-ui, sans-serif" }}>
-      <nav style={{ padding: 12, borderBottom: "1px solid #eee" }}>
-        <Link to="/nudge/n_demo" style={{ marginRight: 12 }}>Nudge demo</Link>
-        <Link to="/moment/c_demo">Moment demo</Link>
-      </nav>
-      <Routes>
-        <Route path="/" element={<NudgeDemoHint />} />
-        <Route path="/nudge/:nudgeId" element={<NudgeScreen />} />
-        <Route path="/moment/:callId" element={<MomentScreen />} />
-      </Routes>
-    </div>
+    <WordsProvider value={words}>
+      {account.step === "opening" && <Opening />}
+      {account.step === "offline" && <Offline onRetry={account.retry} />}
+      {account.step === "signedOut" && (
+        <SignInScreen
+          isDemo={account.isDemo}
+          hasFailed={account.hasFailed}
+          onSignIn={account.signIn}
+        />
+      )}
+      {/* The key drops everything on screen when someone else signs in. */}
+      {account.step === "signedIn" && <Inside key={account.me.user_id} account={account} />}
+    </WordsProvider>
   );
 }
 
-function NudgeDemoHint() {
+function Inside({ account }: { account: SignedIn }) {
+  const words = useAuthWords();
+  const navigate = useNavigate();
+  const { me } = account;
+  if (!me.account) return <SetupScreen me={me} onSave={account.save} onSignOut={account.signOut} />;
   return (
-    <section style={{ padding: 16, maxWidth: 480 }}>
-      <h2>Gauravi's screens</h2>
-      <p>
-        The real chat home screen comes from Om's <code>feat/call-loop</code>.
-        Use the nav above to open just the nudge and moment screens.
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <ChatScreen title={me.account.agent_name} corner={<Link to="/settings">{words.settings}</Link>} />
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <SetupScreen
+            me={me}
+            onSave={async (setup) => {
+              await account.save(setup);
+              navigate("/");
+            }}
+            onSignOut={account.signOut}
+          />
+        }
+      />
+      {/* Gauravi's screens. Nothing links to them yet. */}
+      <Route path="/nudge/:nudgeId" element={<NudgeScreen />} />
+      <Route path="/moment/:callId" element={<MomentScreen />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+function Opening() {
+  return (
+    <main className="screen screen--center">
+      <p className="note" role="status">
+        {useAuthWords().opening}
       </p>
-    </section>
+    </main>
+  );
+}
+
+function Offline({ onRetry }: { onRetry: () => void }) {
+  const words = useWords().guest;
+  return (
+    <main className="screen screen--center" role="alert">
+      <h1 className="title">{words.offlineTitle}</h1>
+      <p className="note">{words.offlineBody}</p>
+      <button type="button" className="button button--main" onClick={onRetry}>
+        {words.tryAgain}
+      </button>
+    </main>
   );
 }
