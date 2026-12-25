@@ -1,7 +1,9 @@
 import io
 import os
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import psycopg
 import pytest
@@ -31,7 +33,22 @@ SUPABASE_STUB = Path(__file__).parents[1] / "db" / "local" / "supabase_stub.sql"
 
 WEBM = b"\x1a\x45\xdf\xa3 a recording"
 
+TZ = ZoneInfo("Asia/Kolkata")
 
+
+# -- Gauravi's fixtures ------------------------------------------------------
+@pytest.fixture
+def tz() -> ZoneInfo:
+    return TZ
+
+
+@pytest.fixture
+def today_10am() -> datetime:
+    """A deterministic reference moment for slot/rhythm tests."""
+    return datetime(2026, 12, 25, 10, 0, tzinfo=TZ)
+
+
+# -- Om's fixtures (voice / chat / moments) ---------------------------------
 class FakeDirectory:
     circles = {OM: [DADI], RIYA: [NANI]}
     profiles = {OM: Profile("Om", "en-IN", gender="Male"), RIYA: Profile("Riya", "en-IN")}

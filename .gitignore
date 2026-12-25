@@ -11,6 +11,9 @@ __pycache__/
 node_modules/
 dist/
 
+# Claude Code session memory (local only; not a project artefact)
+memory/
+
 # Logged-in browser sessions and Playwright output
 .auth/
 .playwright-mcp/
