@@ -2,9 +2,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 
-from app.features.thoughts.models import Kind, WordsState, now
+from app.features.thoughts.models import SeenThought, now
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,24 @@ class LinkIn(BaseModel):
     share_phone: bool
 
 
-class GuestThought(BaseModel):
+class GuestMoment(BaseModel):
+    """The question that came with the thought: when can we talk?"""
+
+    minutes: int
+    # Times still on offer. Empty once one is chosen, or none suited, or all have passed.
+    options: list[datetime]
+    chosen_start: datetime | None
+    # None suited, so the page asks for a better time in their own words.
+    none_suited: bool
+    join_url: str | None
+
+
+class TimeIn(BaseModel):
+    # Empty when none of the times suit.
+    start: AwareDatetime | None
+
+
+class GuestThought(SeenThought):
     """All a guest can see. No IDs, and no other thoughts."""
 
     from_name: str
@@ -45,18 +62,9 @@ class GuestThought(BaseModel):
     # Only when the sender chose to share it on this link.
     from_phone: str | None
     nickname: str
-    listener_language: str
-    kind: Kind
-    voice_url: str | None
-    duration_ms: int | None
-    photo_url: str | None
-    words: str | None
-    words_language: str | None
-    translation: str | None
-    read_aloud_url: str | None
-    words_state: WordsState
     sent_at: datetime
     replied: bool
+    moment: GuestMoment | None
 
 
 class ReplyOut(BaseModel):

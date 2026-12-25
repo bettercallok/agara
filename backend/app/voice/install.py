@@ -1,15 +1,21 @@
 """The one line that adds the voice half to the shared app: `install_voice(app, ...)`."""
 
 from collections.abc import Awaitable, Callable
+from functools import partial
 from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from psycopg_pool import AsyncConnectionPool
 
+from app.features.chat import api as chat_api
+from app.features.chat.inbox import tell_reply
+from app.features.chat.queries import MemoryChat, PostgresChat
 from app.features.guest import api as guest_api
 from app.features.guest.attempts import WrongGuesses
 from app.features.guest.queries import MemoryGuestLinks, PostgresGuestLinks
+from app.features.moments import api as moments_api
+from app.features.moments.queries import MemoryMoments, PostgresMoments
 from app.features.thoughts import api as thoughts_api
 from app.features.thoughts.queries import MemoryThoughts, PostgresThoughts
 
@@ -18,7 +24,6 @@ from .context import Directory, VoiceContext, signed_in_user
 from .errors import NotFound, install_errors
 from .files import Files, LocalFiles, SupabaseFiles, mime_of
 from .logs import install_log_filter
-from .pipeline import Speech
 from .sarvam import Sarvam
 from .settings import VoiceSettings
 
@@ -29,13 +34,17 @@ def build_context(
     """Real services where they are set up. Development may run without them."""
     if pool is None and not settings.is_development:
         raise RuntimeError("Voice needs a database pool outside development.")
+    sarvam = _sarvam(settings, pool)
     return VoiceContext(
         settings=settings,
-        speech=_speech(settings, pool),
+        speech=sarvam,
+        reader=sarvam,
         files=_files(settings),
         thoughts=PostgresThoughts(pool) if pool else MemoryThoughts(),
         guest_links=PostgresGuestLinks(pool) if pool else MemoryGuestLinks(),
         wrong_guesses=WrongGuesses(),
+        moments=PostgresMoments(pool) if pool else MemoryMoments(),
+        chat=PostgresChat(pool) if pool else MemoryChat(),
         directory=directory,
     )
 
@@ -47,6 +56,9 @@ def install_voice(
     app.dependency_overrides[signed_in_user] = current_user
     install_errors(app)
     install_log_filter()
+    context.on_reply.append(partial(tell_reply, context))
+    app.include_router(chat_api.router)
+    app.include_router(moments_api.router)
     app.include_router(thoughts_api.router)
     app.include_router(guest_api.owner_router)
     app.include_router(guest_api.guest_router)
@@ -55,7 +67,7 @@ def install_voice(
         _serve_local_files(app, context.files)
 
 
-def _speech(settings: VoiceSettings, pool: AsyncConnectionPool | None) -> Speech | None:
+def _sarvam(settings: VoiceSettings, pool: AsyncConnectionPool | None) -> Sarvam | None:
     if not settings.sarvam_api_key:
         return None
     return Sarvam(

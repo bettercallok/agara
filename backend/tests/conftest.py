@@ -10,15 +10,17 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.db.migrate import migrate
+from app.features.chat.queries import MemoryChat
 from app.features.guest.attempts import WrongGuesses
 from app.features.guest.queries import MemoryGuestLinks
+from app.features.moments.queries import MemoryMoments
 from app.features.thoughts.queries import MemoryThoughts
 from app.voice.context import Person, Profile, VoiceContext
 from app.voice.files import LocalFiles
 from app.voice.install import install_voice
 from app.voice.settings import VoiceSettings
 
-from .fakes import FakeSpeech
+from .fakes import FakeReader, FakeSpeech
 
 OM = UUID(int=1)
 RIYA = UUID(int=2)
@@ -54,7 +56,12 @@ def speech():
 
 
 @pytest.fixture
-def context(tmp_path, speech):
+def reader():
+    return FakeReader()
+
+
+@pytest.fixture
+def context(tmp_path, speech, reader):
     template = tmp_path / "guest.html"
     template.write_text('<html lang="en"><head><!--preview--></head></html>')
     return VoiceContext(
@@ -67,10 +74,13 @@ def context(tmp_path, speech):
             guest_page=template,
         ),
         speech=speech,
+        reader=reader,
         files=LocalFiles(tmp_path),
         thoughts=MemoryThoughts(),
         guest_links=MemoryGuestLinks(),
         wrong_guesses=WrongGuesses(limit=3),
+        moments=MemoryMoments(),
+        chat=MemoryChat(),
         directory=FakeDirectory(),
     )
 

@@ -12,7 +12,7 @@ from app.voice.context import Context, Owner
 from app.voice.errors import KindError, NotFound
 
 from . import page, service, wording
-from .models import GuestThought, LinkIn, ReplyOut, ShareOut
+from .models import GuestMoment, GuestThought, LinkIn, ReplyOut, ShareOut, TimeIn
 
 
 async def slow_down_guessing(request: Request, ctx: Context) -> AsyncIterator[None]:
@@ -60,6 +60,12 @@ async def share_phone(ctx: Context, owner: Owner, thought_id: UUID, body: LinkIn
 @guest_router.get("/{token}")
 async def open_thought(ctx: Context, token: str) -> GuestThought:
     return await service.open_thought(ctx, token)
+
+
+@guest_router.post("/{token}/time")
+async def answer_time(ctx: Context, token: str, body: TimeIn) -> GuestMoment:
+    """Choose a time to talk, or say that none suits. The first answer counts."""
+    return await service.answer_time(ctx, token, body.start)
 
 
 @guest_router.post("/{token}/reply", status_code=201)

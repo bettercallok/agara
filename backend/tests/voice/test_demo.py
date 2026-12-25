@@ -28,7 +28,10 @@ def test_demo_data_uses_the_real_pipeline_when_there_is_a_key(context, speech):
 def test_the_demo_app_starts_filled(context):
     settings = context.settings.model_copy(update={"demo_data": True})
     with TestClient(create_app(settings)) as client:
-        assert [p["nickname"] for p in client.get("/v1/people").json()] == ["Dadi", "Ajji", "Riya"]
+        circle = [p["nickname"] for p in client.get("/v1/people").json()]
+        assert circle == ["Dadi", "Ajji", "Riya", "Nana"]
+        as_riya = client.get("/v1/people", headers={"x-demo-user": "riya"}).json()
+        assert [p["nickname"] for p in as_riya] == ["Om"]
         assert len(client.get("/v1/thoughts").json()) == 4
 
 
