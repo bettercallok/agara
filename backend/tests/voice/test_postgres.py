@@ -7,6 +7,7 @@ Needs an empty throwaway database, because it is wiped first:
 
 import asyncio
 import os
+from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,7 +15,9 @@ import psycopg
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
-from app.features.thoughts.models import Thought
+from app.features.guest.models import GuestLink
+from app.features.guest.queries import PostgresGuestLinks
+from app.features.thoughts.models import Thought, now
 from app.features.thoughts.queries import PostgresThoughts, as_user
 
 from .conftest import DADI, OM, RIYA
@@ -24,7 +27,7 @@ pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
 
 HERE = Path(__file__).parent
 MIGRATIONS = HERE.parents[1] / "db" / "migrations"
-OURS = ["thoughts.sql"]
+OURS = ["thoughts.sql", "thoughts_links.sql"]
 
 
 @pytest.fixture(autouse=True)
@@ -87,5 +90,25 @@ def test_row_rules_hold_even_for_a_query_that_forgets_the_owner():
                     " words_state) values (%s, %s, %s, 'me', 'text', 'fake', 'ready')",
                     (uuid4(), OM, DADI.id),
                 )
+
+    with_pool(work)
+
+
+def test_guest_links_are_for_the_server_only():
+    thought = line()
+    link = GuestLink("hash", OM, thought.id, now() + timedelta(days=7))
+
+    async def work(pool):
+        links = PostgresGuestLinks(pool)
+        await PostgresThoughts(pool).add(thought)
+        await links.add(link)
+        assert await links.find("hash") == link
+        await links.revoke(RIYA, thought.id)
+        assert (await links.find("hash")).revoked_at is None
+        await links.revoke(OM, thought.id)
+        assert (await links.find("hash")).revoked_at is not None
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            async with as_user(pool, OM) as db:
+                await db.execute("select * from guest_links")
 
     with_pool(work)

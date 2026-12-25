@@ -34,12 +34,8 @@ class NewThought:
 
 
 async def create(ctx: VoiceContext, owner_id: UUID, new: NewThought) -> tuple[Thought, bool]:
-    """Keep a thought. Returns it, and whether it is new.
-
-    Phones send again after a bad signal. The ID comes from the phone's own ID, so a resend
-    finds the first copy instead of making a second.
-    """
-    thought_id = uuid5(new.reply_to or owner_id, str(new.client_id))
+    """Keep a thought. Returns it, and whether it is new."""
+    thought_id = id_for(new.reply_to or owner_id, new.client_id)
     if existing := await ctx.thoughts.get(owner_id, thought_id):
         return existing, False
 
@@ -60,6 +56,16 @@ async def create(ctx: VoiceContext, owner_id: UUID, new: NewThought) -> tuple[Th
     )
     is_new = await ctx.thoughts.add(thought)
     return thought, is_new
+
+
+def id_for(sender_id: UUID, client_id: UUID) -> UUID:
+    """The thought's ID, worked out from the one its phone made.
+
+    Phones send again after a bad signal, and this way a resend finds the first copy. The
+    sender (a user, or the thought a guest is answering) keeps one phone from reaching
+    another's IDs.
+    """
+    return uuid5(sender_id, str(client_id))
 
 
 async def _keep_content(ctx: VoiceContext, folder: str, new: NewThought) -> dict[str, Any]:

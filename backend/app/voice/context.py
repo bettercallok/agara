@@ -16,6 +16,8 @@ from .pipeline import Speech
 from .settings import VoiceSettings
 
 if TYPE_CHECKING:
+    from app.features.guest.attempts import WrongGuesses
+    from app.features.guest.queries import GuestLinkStore
     from app.features.thoughts.models import Thought
     from app.features.thoughts.queries import ThoughtStore
 
@@ -56,6 +58,8 @@ class VoiceContext:
     speech: Speech | None
     files: Files
     thoughts: "ThoughtStore"
+    guest_links: "GuestLinkStore"
+    wrong_guesses: "WrongGuesses"
     directory: Directory
     # Called once a guest's reply has its written words, for example to read a time from it.
     on_reply: list[ReplyHook] = field(default_factory=list)

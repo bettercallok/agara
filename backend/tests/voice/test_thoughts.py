@@ -7,13 +7,7 @@ from PIL import Image
 
 from app.voice.context import signed_in_user
 
-from .conftest import DADI, NANI, WEBM
-
-
-def send(client, kind="voice", file=WEBM, person=DADI, **fields):
-    data = {"person_id": str(person.id), "kind": kind, "client_id": str(uuid4()), **fields}
-    files = {"file": ("upload", file, "application/octet-stream")} if file else None
-    return client.post("/v1/thoughts", data=data, files=files)
+from .conftest import NANI, WEBM, send
 
 
 def test_a_voice_note_is_kept_exactly_and_gains_words(om, speech):

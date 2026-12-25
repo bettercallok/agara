@@ -7,6 +7,9 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from psycopg_pool import AsyncConnectionPool
 
+from app.features.guest import api as guest_api
+from app.features.guest.attempts import WrongGuesses
+from app.features.guest.queries import MemoryGuestLinks, PostgresGuestLinks
 from app.features.thoughts import api as thoughts_api
 from app.features.thoughts.queries import MemoryThoughts, PostgresThoughts
 
@@ -29,6 +32,8 @@ def build_context(
         speech=_speech(settings),
         files=_files(settings),
         thoughts=PostgresThoughts(pool) if pool else MemoryThoughts(),
+        guest_links=PostgresGuestLinks(pool) if pool else MemoryGuestLinks(),
+        wrong_guesses=WrongGuesses(),
         directory=directory,
     )
 
@@ -40,6 +45,9 @@ def install_voice(
     app.dependency_overrides[signed_in_user] = current_user
     install_errors(app)
     app.include_router(thoughts_api.router)
+    app.include_router(guest_api.owner_router)
+    app.include_router(guest_api.guest_router)
+    app.include_router(guest_api.page_router)
     if isinstance(context.files, LocalFiles):
         _serve_local_files(app, context.files)
 

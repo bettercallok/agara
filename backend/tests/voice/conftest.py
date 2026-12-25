@@ -1,11 +1,13 @@
 import io
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI, Header
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.features.guest.attempts import WrongGuesses
+from app.features.guest.queries import MemoryGuestLinks
 from app.features.thoughts.queries import MemoryThoughts
 from app.voice.context import Person, Profile, VoiceContext
 from app.voice.files import LocalFiles
@@ -47,11 +49,22 @@ def speech():
 
 @pytest.fixture
 def context(tmp_path, speech):
+    template = tmp_path / "guest.html"
+    template.write_text('<html lang="en"><head><!--preview--></head></html>')
     return VoiceContext(
-        settings=VoiceSettings(_env_file=None, app_env="development", local_files_dir=tmp_path),
+        settings=VoiceSettings(
+            _env_file=None,
+            app_env="development",
+            public_url="https://atlas.test",
+            local_files_dir=tmp_path,
+            guest_replies_per_link=2,
+            guest_page=template,
+        ),
         speech=speech,
         files=LocalFiles(tmp_path),
         thoughts=MemoryThoughts(),
+        guest_links=MemoryGuestLinks(),
+        wrong_guesses=WrongGuesses(limit=3),
         directory=FakeDirectory(),
     )
 
@@ -71,6 +84,18 @@ def om(app):
 @pytest.fixture
 def riya(app):
     return TestClient(app, headers={"x-user": "2"})
+
+
+@pytest.fixture
+def guest(app):
+    """Someone with the link, and no account."""
+    return TestClient(app)
+
+
+def send(client, kind="voice", file=WEBM, person=DADI, **fields):
+    data = {"person_id": str(person.id), "kind": kind, "client_id": str(uuid4()), **fields}
+    files = {"file": ("upload", file, "application/octet-stream")} if file else None
+    return client.post("/v1/thoughts", data=data, files=files)
 
 
 @pytest.fixture
