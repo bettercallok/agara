@@ -18,7 +18,7 @@ from .fakes import FakeSpeech
 
 OM = UUID(int=1)
 RIYA = UUID(int=2)
-DADI = Person(UUID(int=11), "Dadi", "hi-IN")
+DADI = Person(UUID(int=11), "Dadi", "hi-IN", "Female")
 NANI = Person(UUID(int=12), "Nani", "ta-IN")
 
 WEBM = b"\x1a\x45\xdf\xa3 a recording"
@@ -26,7 +26,7 @@ WEBM = b"\x1a\x45\xdf\xa3 a recording"
 
 class FakeDirectory:
     circles = {OM: [DADI], RIYA: [NANI]}
-    profiles = {OM: Profile("Om", "en-IN"), RIYA: Profile("Riya", "en-IN")}
+    profiles = {OM: Profile("Om", "en-IN", gender="Male"), RIYA: Profile("Riya", "en-IN")}
 
     async def person(self, owner_id, person_id):
         return next((p for p in self.circles.get(owner_id, []) if p.id == person_id), None)

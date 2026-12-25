@@ -10,6 +10,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
+from typing import Literal
 
 import httpx
 
@@ -32,6 +33,10 @@ _EXTENSIONS = {
     "audio/wav": "wav",
     "audio/aac": "aac",
 }
+
+
+# Hindi and many other languages change a verb with the speaker: "पहुँच गया" or "पहुँच गई".
+Gender = Literal["Male", "Female"]
 
 
 class SpeechError(Exception):
@@ -78,7 +83,9 @@ class Sarvam:
     async def transcribe(self, audio: bytes, mime: str, keyterms: list[str] | None = None) -> Heard:
         # Browsers say "audio/webm;codecs=opus"; the documented formats have no parameters.
         plain = mime.split(";")[0].strip().lower()
-        fields = {"model": STT_MODEL, "mode": "codemix", "language_code": "unknown"}
+        # Not "codemix": English words inside Hindi made Mayura change the meaning. "Phone करना,
+        # मैं घर पर रहूँगी" (call me, I'll be home) came back as "call me so I can come over".
+        fields = {"model": STT_MODEL, "mode": "transcribe", "language_code": "unknown"}
         terms = [t.strip()[:64] for t in keyterms or [] if t.strip()][:50]
         if terms:
             fields["keyterms"] = json.dumps(terms, ensure_ascii=False)
@@ -91,20 +98,26 @@ class Sarvam:
             raise SpeechError("nothing_heard")
         return Heard(text, body.get("language_code"))
 
-    async def translate(self, text: str, source: str | None, target: str) -> Translated:
+    async def translate(
+        self, text: str, source: str | None, target: str, speaker_gender: Gender | None = None
+    ) -> Translated:
         if len(text) > MAX_TRANSLATE_CHARS:
             raise SpeechError("too_long")
-        body = await self._post(
-            "translate",
-            "/translate",
-            json={
-                "input": text,
-                "source_language_code": source or "auto",
-                "target_language_code": target,
-                "model": TRANSLATE_MODEL,
-                "mode": "modern-colloquial",
-            },
-        )
+        payload = {
+            "input": text,
+            "source_language_code": source or "auto",
+            "target_language_code": target,
+            "model": TRANSLATE_MODEL,
+        }
+        if target == "en-IN":
+            # The everyday style is looser with meaning in this direction.
+            payload["mode"] = "formal"
+        else:
+            # Warm and respectful, with no English letters left in: not "Sunday को call".
+            payload |= {"mode": "modern-colloquial", "output_script": "fully-native"}
+        if speaker_gender:
+            payload["speaker_gender"] = speaker_gender
+        body = await self._post("translate", "/translate", json=payload)
         translated = _text(body, "translated_text")
         if not translated:
             raise SpeechError("bad_answer")

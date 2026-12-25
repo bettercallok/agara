@@ -17,8 +17,8 @@ class FakeSpeech:
         self._step("transcribe", mime, tuple(keyterms or ()))
         return Heard(self.heard, self.language)
 
-    async def translate(self, text, source, target):
-        self._step("translate", source, target)
+    async def translate(self, text, source, target, speaker_gender=None):
+        self._step("translate", source, target, speaker_gender)
         return Translated(f"[{target}] {text}", source or "en-IN")
 
     async def speak(self, text, language):

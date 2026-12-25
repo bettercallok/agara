@@ -45,6 +45,9 @@ def test_dadi_opens_a_thought_and_answers_without_an_account(om, guest, link, sp
     assert reply["words"] == "रविवार को फ़ोन करना"
     assert reply["translation"] == "[en-IN] रविवार को फ़ोन करना"
     assert om.get(reply["voice_url"]).content == WEBM
+    # Each translation speaks as the person who said it.
+    spoken_as = [call[3] for call in speech.calls if call[0] == "translate"]
+    assert spoken_as == ["Male", "Female"]
     assert thought["opened_at"] and reply["opened_at"] is None
     assert om.post(f"/v1/thoughts/{reply['id']}/opened").json()["opened_at"]
 

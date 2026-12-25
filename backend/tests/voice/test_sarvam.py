@@ -27,9 +27,23 @@ def test_transcribe_sends_the_documented_fields():
 
     assert (heard.text, heard.language) == ("Main theek hoon", "hi-IN")
     assert seen["key"] == "test-key"
-    assert "saaras:v4" in seen["body"] and "codemix" in seen["body"] and '["Dadi"]' in seen["body"]
+    assert (
+        "saaras:v4" in seen["body"] and "codemix" not in seen["body"] and '["Dadi"]' in seen["body"]
+    )
     # Codec parameters are not part of any documented format.
     assert "codecs" not in seen["body"] and 'filename="note.webm"' in seen["body"]
+
+
+def test_into_english_uses_the_more_exact_style():
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, json={"translated_text": "Call me"})
+
+    asyncio.run(client(handler).translate("फ़ोन करना", "hi-IN", "en-IN", "Female"))
+    assert seen["mode"] == "formal" and "output_script" not in seen
+    assert seen["speaker_gender"] == "Female"
 
 
 def test_translate_and_speak_use_their_own_field_names():
@@ -50,6 +64,7 @@ def test_translate_and_speak_use_their_own_field_names():
 
     translated, audio = asyncio.run(go())
     assert translated.text == "नमस्ते" and audio == b"mp3"
+    assert bodies[0]["output_script"] == "fully-native" and "speaker_gender" not in bodies[0]
     assert bodies[0]["source_language_code"] == "auto" and bodies[0]["mode"] == "modern-colloquial"
     assert bodies[1]["text"] == "नमस्ते" and bodies[1]["language_code"] == "hi-IN"
     assert "speaker" not in bodies[1]

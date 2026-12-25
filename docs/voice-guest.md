@@ -37,7 +37,7 @@ install_voice(app, context, current_user=current_user)   # current_user returns 
 - **Frontend:** the route `/thought/new` shows `<RecordScreen person={...} myName={...} />`. Call `setSignedInHeaders` from `voice/http.ts` once with the login header. The guest page is its own entry, `guest.html`.
 - **Deploy:** serve `frontend/dist` from the same host, and set `PUBLIC_URL` to the public `https` address. Set Sarvam's data retention to 0 days in its dashboard before anyone real records.
 
-**Vaishnavi, people.** `directory` is a small class with `person`, `people` and `profile` (see `Directory` in `app/voice/context.py`). `<Replies person={...} myName={...} />` shows what someone sent back, for the person screen.
+**Vaishnavi, people.** `directory` is a small class with `person`, `people` and `profile` (see `Directory` in `app/voice/context.py`). Please ask for `gender` on both the profile and the person, as an optional choice: Hindi verbs change with the speaker, and Mayura picks one if we don't say. `<Replies person={...} myName={...} />` shows what someone sent back, for the person screen.
 
 **Gauravi, agent.**
 
@@ -55,6 +55,8 @@ app.mount("/mcp/connect", connect_app(server, public_url))   # and run server.se
 |---|---|---|
 | Requirements: guest links last 48 hours | 7 days, set by `GUEST_LINK_DAYS` | The technical spec says 7 days for thoughts |
 | Spec: `POST /uploads` first | The file goes with `POST /v1/thoughts` | One step less on a weak connection |
+| Spec: Saaras `mode=codemix` | `transcribe` | On the real API, English words inside Hindi made Mayura change the meaning |
+| Spec: Mayura `modern-colloquial` | Only into Indian languages; `formal` into English | The everyday style was looser with meaning into English |
 | Plan: `api/thoughts`, `api/guest` | `features/thoughts`, `features/guest` | The repo's own layout |
 | Spec: a `thoughts` row has one file | Also holds translation, read-aloud and reply fields | Replies use the same pipeline |
 

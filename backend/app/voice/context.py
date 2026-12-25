@@ -13,6 +13,7 @@ from fastapi import Depends, HTTPException, Request
 
 from .files import Files
 from .pipeline import Speech
+from .sarvam import Gender
 from .settings import VoiceSettings
 
 if TYPE_CHECKING:
@@ -29,6 +30,8 @@ class Person:
     id: UUID
     nickname: str
     language: str
+    # As the person set it, and never guessed from a name. Without it, Mayura picks one.
+    gender: Gender | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,7 @@ class Profile:
     name: str
     language: str
     photo_url: str | None = None
+    gender: Gender | None = None
 
 
 class Directory(Protocol):

@@ -9,14 +9,16 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from .languages import language_of_script, normalise
-from .sarvam import Heard, SpeechError, Translated
+from .sarvam import Gender, Heard, SpeechError, Translated
 
 
 class Speech(Protocol):
     async def transcribe(
         self, audio: bytes, mime: str, keyterms: list[str] | None = None
     ) -> Heard: ...
-    async def translate(self, text: str, source: str | None, target: str) -> Translated: ...
+    async def translate(
+        self, text: str, source: str | None, target: str, speaker_gender: Gender | None = None
+    ) -> Translated: ...
     async def speak(self, text: str, language: str) -> bytes: ...
 
 
@@ -37,6 +39,7 @@ async def carry(
     *,
     has_voice: bool = False,
     keyterms: list[str] | None = None,
+    speaker_gender: Gender | None = None,
 ) -> None:
     """Find the words in `said` and carry them into the listener's language.
 
@@ -67,7 +70,7 @@ async def carry(
     to_read = text
     if source != target:
         try:
-            result = await speech.translate(text, source, target)
+            result = await speech.translate(text, source, target, speaker_gender)
         except SpeechError:
             await save({"words_state": "partial"})
             return

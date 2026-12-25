@@ -126,6 +126,8 @@ async def write_words(ctx: VoiceContext, owner_id: UUID, thought_id: UUID) -> No
 
     try:
         person = await ctx.directory.person(owner_id, thought.person_id)
+        is_mine = thought.from_side == "me"
+        speaker = await ctx.directory.profile(owner_id) if is_mine else person
         said: Voice | str
         if thought.words is not None:
             said = thought.words
@@ -139,6 +141,7 @@ async def write_words(ctx: VoiceContext, owner_id: UUID, thought_id: UUID) -> No
             save,
             has_voice=thought.voice_path is not None,
             keyterms=[person.nickname] if person else None,
+            speaker_gender=speaker.gender if speaker else None,
         )
     except Exception as error:  # noqa: BLE001
         # Only the kind of error: its message could hold a file name or someone's words.

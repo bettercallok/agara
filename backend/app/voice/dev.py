@@ -20,8 +20,8 @@ from .settings import VoiceSettings, get_voice_settings
 
 DEMO_USER = UUID("00000000-0000-4000-8000-000000000001")
 DEMO_CIRCLE = [
-    Person(UUID("00000000-0000-4000-8000-000000000011"), "Dadi", "hi-IN"),
-    Person(UUID("00000000-0000-4000-8000-000000000012"), "Ajji", "kn-IN"),
+    Person(UUID("00000000-0000-4000-8000-000000000011"), "Dadi", "hi-IN", "Female"),
+    Person(UUID("00000000-0000-4000-8000-000000000012"), "Ajji", "kn-IN", "Female"),
     Person(UUID("00000000-0000-4000-8000-000000000013"), "Riya", "en-IN"),
 ]
 
