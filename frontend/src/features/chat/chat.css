@@ -1,3 +1,18 @@
+.chat__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+
+.chat__head a {
+  flex: none;
+  padding: 12px 0;
+  color: var(--navy);
+  font-weight: 650;
+}
+
 .chat__list {
   display: flex;
   flex-direction: column;

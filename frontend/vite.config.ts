@@ -21,7 +21,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       // The guest page is its own small entry, so Dadi never downloads the whole app.
-      input: { guest: "guest.html", record: "record.html", chat: "chat.html" },
+      input: { app: "index.html", guest: "guest.html", record: "record.html", chat: "chat.html" },
     },
   },
   test: {

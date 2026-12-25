@@ -163,7 +163,7 @@ export const en = {
     call: (name: string) => `Call ${name}`,
     noNumber: (name: string) => `Add ${name}'s phone number to call from here.`,
     noTimes: (name: string) =>
-      `I couldn't find a time with ${name} then. I only offer times between 8 am and 10 pm. Try another day or hour.`,
+      `I couldn't find a time with ${name} then. I only offer times between 8 am and 10 pm, outside your quiet hours. Try another day or hour.`,
     help: "I can find a time to talk to someone, send them a thought, or help you call them now.",
     nobodyYet: "Add someone you love first. Then tell me when you'd like to talk.",
   },

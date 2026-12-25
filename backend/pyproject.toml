@@ -15,6 +15,8 @@ dependencies = [
   # Gauravi's scheduler + calendar extras
   "apscheduler>=3.10",
   "python-dateutil>=2.9",
+  "pyjwt[crypto]>=2.10",
+  "tzdata>=2026.6",
 ]
 
 [dependency-groups]

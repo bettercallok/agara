@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID, uuid5
 
-from app.agent.times import times_to_offer, windows_for
+from app.agent.times import quiet_windows, times_to_offer, windows_for
 from app.agent.understand import Request, understand
 from app.features.moments import service as moments
 from app.features.moments.models import Moment, expiry_of, now, without
@@ -168,11 +168,15 @@ async def _times(
     ctx: VoiceContext, owner_id: UUID, person: Person, request: Request
 ) -> list[datetime]:
     """Times that suit the asker. The other person, or their agent, then chooses."""
-    zone = (await ctx.directory.profile(owner_id)).time_zone
+    profile = await ctx.directory.profile(owner_id)
+    zone = profile.time_zone
     minutes = request.minutes or USUAL_MINUTES
     wished = windows_for(request.when, minutes, now().astimezone(zone))
     free = await ctx.calendars.free(owner_id, wished)
     free = without(free, await moments.taken(ctx, owner_id))
+    if profile.quiet_hours and not request.when.at:
+        # A clock time they named themselves matters more than their usual quiet hours.
+        free = without(free, quiet_windows(free, profile.quiet_hours, zone))
     return times_to_offer(free, minutes, [zone, person.time_zone])
 
 

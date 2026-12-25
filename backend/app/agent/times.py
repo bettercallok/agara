@@ -141,6 +141,24 @@ def times_to_offer(
     return sorted(chosen)
 
 
+def quiet_windows(windows: list[Window], quiet: tuple[time, time], zone: tzinfo) -> list[Window]:
+    """The quiet hours on every day these windows touch. They may pass midnight."""
+    if not windows or quiet[0] == quiet[1]:
+        return []
+    begins, ends = quiet
+    # The night before the first day can still reach into it.
+    day = min(window.start for window in windows).astimezone(zone).date() - timedelta(days=1)
+    last = max(window.end for window in windows).astimezone(zone).date()
+    found = []
+    while day <= last:
+        until = day if begins < ends else day + timedelta(days=1)
+        found.append(
+            Window(datetime.combine(day, begins, zone), datetime.combine(until, ends, zone))
+        )
+        day += timedelta(days=1)
+    return found
+
+
 def _starts(window: Window, length: timedelta) -> list[datetime]:
     """Every half hour that fits. If none does, the roundest time that does, as for "at 7:15"."""
     for step in (STEP, timedelta(minutes=5), timedelta(minutes=1)):

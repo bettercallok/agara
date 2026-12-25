@@ -1,19 +1,24 @@
 from functools import lru_cache
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+REPO = Path(__file__).resolve().parents[3]
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=REPO / ".env", extra="ignore")
 
-    app_env: str = Field(default="development")
+    # Anything unset counts as production, so a forgotten setting never opens the demo login.
+    app_env: str = Field(default="production")
     public_url: str = Field(default="http://localhost:8000")
 
-    # Akshat fills these on his pass.
     sarvam_api_key: str = ""
     supabase_url: str = ""
+    # Safe to show in the browser. The service key never is.
+    supabase_publishable_key: str = ""
     supabase_service_key: str = ""
     database_url: str = ""
     google_client_id: str = ""
@@ -33,6 +38,11 @@ class Settings(BaseSettings):
 
     # Default timezone for the demo until users set their own.
     default_tz: str = Field(default="Asia/Kolkata")
+
+    @property
+    def has_demo_login(self) -> bool:
+        """Pick a made-up person instead of signing in. Never outside development."""
+        return self.app_env == "development" and not self.supabase_url
 
     @property
     def tz(self) -> ZoneInfo:

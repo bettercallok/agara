@@ -6,12 +6,14 @@
  * owns: /nudges, /calls, /reminders, /actions, /agent/chat.
  */
 
+import { signedIn } from "../voice/http";
+
 const BASE = ""; // vite proxies to :8000
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(BASE + path, {
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
+    headers: { "Content-Type": "application/json", ...(await signedIn()), ...init?.headers },
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");

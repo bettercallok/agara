@@ -51,10 +51,10 @@ class DemoDirectory:
         }
 
     async def person(self, owner_id: UUID, person_id: UUID) -> Person | None:
-        return next((p for p in self._circles[owner_id] if p.id == person_id), None)
+        return next((p for p in self._circles.get(owner_id, []) if p.id == person_id), None)
 
     async def people(self, owner_id: UUID) -> list[Person]:
-        return self._circles[owner_id]
+        return self._circles.get(owner_id, [])
 
     async def profile(self, owner_id: UUID) -> Profile:
         return self._profiles[owner_id]
@@ -74,7 +74,7 @@ def create_app(settings: VoiceSettings) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async with pool or nullcontext():
             if pool:
-                await _add_demo_users(pool)
+                await add_demo_users(pool)
             if settings.demo_data:
                 await add_demo_data(context, DEMO_USER)
             yield
@@ -104,7 +104,7 @@ def _pool(settings: VoiceSettings) -> AsyncConnectionPool | None:
     return make_pool(url)
 
 
-async def _add_demo_users(pool: AsyncConnectionPool) -> None:
+async def add_demo_users(pool: AsyncConnectionPool) -> None:
     """Every thought belongs to a real user, and there is no sign-up here to make one."""
     async with pool.connection() as db:
         await db.execute(
