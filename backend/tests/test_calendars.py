@@ -1,13 +1,14 @@
 """Unit tests for the Calendars protocol — Mock impl + pure helpers."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from app.calendar.calendars import (
-    MockCalendars, NoCalendars, Window, _subtract_busy,
+    MockCalendars, NoCalendars, _subtract_busy,
 )
+from app.features.moments.models import Moment, Window
 
 TZ = ZoneInfo("Asia/Kolkata")
 
@@ -16,6 +17,20 @@ def _w(h1, h2) -> Window:
     return Window(
         start=datetime(2026, 12, 25, h1, 0, tzinfo=TZ),
         end=datetime(2026, 12, 25, h2, 0, tzinfo=TZ),
+    )
+
+
+def _moment(chosen_start: datetime | None = None) -> Moment:
+    now = datetime(2026, 12, 25, 10, 0, tzinfo=TZ)
+    return Moment(
+        asker_id=uuid4(),
+        person_id=uuid4(),
+        minutes=30,
+        way="meet",
+        windows=[_w(10, 12)],
+        options=[now],
+        expires_at=now + timedelta(days=1),
+        chosen_start=chosen_start,
     )
 
 
@@ -31,12 +46,7 @@ async def test_no_calendars_returns_windows_unchanged():
 @pytest.mark.asyncio
 async def test_no_calendars_book_returns_none():
     cal = NoCalendars()
-    from app.calendar.calendars import Moment
-    m = Moment(
-        id=uuid4(), asker_id=uuid4(), minutes=30,
-        chosen_start=datetime(2026, 12, 25, 10, 0, tzinfo=TZ),
-    )
-    assert await cal.book(m) is None
+    assert await cal.book(_moment(datetime(2026, 12, 25, 10, 0, tzinfo=TZ))) is None
 
 
 # -- MockCalendars intersects with the deterministic mock pattern ------------

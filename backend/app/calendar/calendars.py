@@ -1,16 +1,13 @@
 """
 `Calendars` for Om's VoiceContext (features/moments/service.py).
 
-Two concrete implementations:
-- MockCalendars: reuses the existing mock_freebusy pattern so `free()` returns
-  real slot arithmetic. Dev / tests.
-- GoogleCalendars: calls the real Google Calendar v3 API (freeBusy + events
-  with conferenceData.createRequest). Needs a token_provider that returns an
-  access token for a given user_id (refresh happens in TokenStore).
-
-At rebase: replace the two Window/Moment shim imports here with:
-    from app.features.moments.models import Window, Moment
-Nothing else changes.
+Three concrete implementations:
+- NoCalendars: returns windows unchanged, book returns None (SRS default)
+- MockCalendars: reuses the existing mock_freebusy pattern for dev + tests
+- GoogleCalendars: calls Google Calendar v3 (freeBusy + events.insert with
+  conferenceData.createRequest for a Meet link). Takes a token_provider
+  callback that returns an access token for a given user_id (refresh
+  happens inside the token store).
 """
 from __future__ import annotations
 
@@ -20,24 +17,11 @@ from typing import Awaitable, Callable, Protocol
 from uuid import UUID
 
 from app.calendar.freebusy import get_calendar_client
+from app.features.moments.models import Moment, Window
 
-
-# --- Window / Moment shims (swap at rebase for Om's models) -----------------
-@dataclass(frozen=True)
-class Window:
-    start: datetime
-    end: datetime
-
-
-@dataclass(frozen=True)
-class Moment:
-    id: UUID
-    asker_id: UUID
-    minutes: int
-    chosen_start: datetime
-    other_id: UUID | None = None
-    way: str = "meet"  # "meet" | "phone"
-    join_url: str | None = None
+# `chosen_start` is None until a time is agreed; GoogleCalendars.book assumes
+# the caller is Om's moments.service._book, which only invokes it after
+# moment.state == "agreed" (so `chosen_start` is always set there).
 
 
 # --- Protocol ---------------------------------------------------------------
@@ -124,6 +108,8 @@ class GoogleCalendars:
         return _subtract_busy(windows, busy)
 
     async def book(self, moment: Moment) -> str | None:
+        if moment.chosen_start is None:
+            return None  # Om's _book only calls us for agreed moments
         token = await self.token_provider(moment.asker_id)
         if token is None:
             return None
