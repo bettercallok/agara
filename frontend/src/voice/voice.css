@@ -131,6 +131,29 @@ textarea {
   text-underline-offset: 4px;
 }
 
+.time-button {
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+
+.time-button strong {
+  white-space: nowrap;
+}
+
+.agreed {
+  padding: 18px;
+  border: 2px solid var(--navy);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}
+
+.agreed__time {
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
