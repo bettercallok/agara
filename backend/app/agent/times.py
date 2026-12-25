@@ -142,18 +142,21 @@ def times_to_offer(
 
 
 def _starts(window: Window, length: timedelta) -> list[datetime]:
-    """Every half hour that fits, or the exact start when none does, as for "at 7:15"."""
-    past = timedelta(minutes=window.start.minute % 30, seconds=window.start.second)
-    start = window.start - past - timedelta(microseconds=window.start.microsecond)
-    if start < window.start:
-        start += STEP
-    found = []
-    while start + length <= window.end:
-        found.append(start)
-        start += STEP
-    if not found and window.start + length <= window.end:
-        found.append(window.start)
-    return found
+    """Every half hour that fits. If none does, the roundest time that does, as for "at 7:15"."""
+    for step in (STEP, timedelta(minutes=5), timedelta(minutes=1)):
+        found = []
+        start = _round_up(window.start, step)
+        while start + length <= window.end:
+            found.append(start)
+            start += step
+        if found:
+            return found
+    return []
+
+
+def _round_up(moment: datetime, step: timedelta) -> datetime:
+    midnight = moment.replace(hour=0, minute=0, second=0, microsecond=0)
+    return moment + (midnight - moment) % step
 
 
 def _is_daytime(start: datetime, length: timedelta) -> bool:

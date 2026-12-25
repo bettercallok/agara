@@ -38,6 +38,21 @@ def test_words_become_real_times(when, times):
 
 
 @pytest.mark.parametrize(
+    "now, minutes, first",
+    [
+        # With half an hour's notice, 20:30 is too soon, and a call at 21:00 would end too late.
+        (time(20, 4, 10, 269297), 20, "Fri 25 20:35:00"),
+        (time(20, 10), 20, "Fri 25 20:40:00"),
+        (time(20, 16, 30), 12, "Fri 25 20:47:00"),
+    ],
+)
+def test_late_in_the_evening_the_time_is_still_a_round_one(now, minutes, first):
+    late = datetime.combine(NOW.date(), now, INDIA)
+    start = times_to_offer(windows_for(When("today"), minutes, late), minutes, [INDIA])[0]
+    assert f"{start:%a %d %H:%M:%S.%f}" == f"{first}.000000"
+
+
+@pytest.mark.parametrize(
     "when",
     [
         When("today", part="morning"),  # it is evening already
