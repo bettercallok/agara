@@ -1,0 +1,74 @@
+"""The one line that adds the voice half to the shared app: `install_voice(app, ...)`."""
+
+from collections.abc import Awaitable, Callable
+from uuid import UUID
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from psycopg_pool import AsyncConnectionPool
+
+from app.features.thoughts import api as thoughts_api
+from app.features.thoughts.queries import MemoryThoughts, PostgresThoughts
+
+from .context import Directory, VoiceContext, signed_in_user
+from .errors import NotFound, install_errors
+from .files import Files, LocalFiles, SupabaseFiles
+from .pipeline import Speech
+from .sarvam import Sarvam
+from .settings import VoiceSettings
+
+
+def build_context(
+    settings: VoiceSettings, directory: Directory, pool: AsyncConnectionPool | None = None
+) -> VoiceContext:
+    """Real services where they are set up. Development may run without them."""
+    if pool is None and not settings.is_development:
+        raise RuntimeError("Voice needs a database pool outside development.")
+    return VoiceContext(
+        settings=settings,
+        speech=_speech(settings),
+        files=_files(settings),
+        thoughts=PostgresThoughts(pool) if pool else MemoryThoughts(),
+        directory=directory,
+    )
+
+
+def install_voice(
+    app: FastAPI, context: VoiceContext, current_user: Callable[..., Awaitable[UUID]]
+) -> None:
+    app.state.voice = context
+    app.dependency_overrides[signed_in_user] = current_user
+    install_errors(app)
+    app.include_router(thoughts_api.router)
+    if isinstance(context.files, LocalFiles):
+        _serve_local_files(app, context.files)
+
+
+def _speech(settings: VoiceSettings) -> Speech | None:
+    if not settings.sarvam_api_key:
+        return None
+    return Sarvam(
+        settings.sarvam_api_key.get_secret_value(), settings.sarvam_base_url, settings.sarvam_voice
+    )
+
+
+def _files(settings: VoiceSettings) -> Files:
+    if settings.supabase_url and settings.supabase_service_key:
+        return SupabaseFiles(
+            settings.supabase_url,
+            settings.supabase_service_key.get_secret_value(),
+            settings.storage_bucket,
+        )
+    if not settings.is_development:
+        raise RuntimeError("Voice needs Supabase Storage outside development.")
+    return LocalFiles(settings.local_files_dir)
+
+
+def _serve_local_files(app: FastAPI, files: LocalFiles) -> None:
+    @app.get("/v1/files/{path:path}", include_in_schema=False)
+    async def local_file(path: str, until: int, sig: str) -> FileResponse:
+        found = files.open(path, until, sig)
+        if found is None:
+            raise NotFound("This link has expired.")
+        # FileResponse answers range requests, which iPhones need before they play audio.
+        return FileResponse(found, headers={"Cache-Control": "private, max-age=600"})
