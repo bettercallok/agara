@@ -67,7 +67,8 @@ test("a line becomes a WhatsApp link, with a preview of what she will see", asyn
 test("words that failed can be tried again, and the link still works", async () => {
   const calls = serve({
     ...ROUTES,
-    "POST /v1/thoughts": () => json(thought({ translation: null, words_state: "partial" }), 201),
+    "POST /v1/thoughts": () =>
+      json(thought({ translation: null, words_state: "partial", can_retry: true }), 201),
     "POST /v1/thoughts/t1/words": () => json(thought(), 202),
   });
   await writeLine();
@@ -75,6 +76,27 @@ test("words that failed can be tried again, and the link still works", async () 
   fireEvent.click(screen.getByRole("button", { name: "Try the words again" }));
   expect(await screen.findByText("मैं घर पहुँच गया")).toBeTruthy();
   expect(calls).toContain("POST /v1/thoughts/t1/words");
+});
+
+test("words lost to a restart stop saying they are on their way, and can be tried again", async () => {
+  const lost = { words: null, translation: null, words_state: "pending", can_retry: true } as const;
+  const reply = thought({ id: "r1", from_side: "them", opened_at: "2026-12-26T10:05:00Z", ...lost });
+  let answer = () => json({ detail: "" }, 503);
+  serve({
+    ...ROUTES,
+    "GET /v1/thoughts?person_id=dadi": () => json([reply]),
+    "POST /v1/thoughts/r1/words": () => answer(),
+  });
+  render(<RecordScreen person={DADI} myName="Om" />);
+  const again = await screen.findByRole("button", { name: "Try the words again" });
+  expect(screen.queryByText("Writing down the words…")).toBeNull();
+
+  fireEvent.click(again);
+  expect((await screen.findByRole("alert")).textContent).toBe("That didn't work. Please try again.");
+  answer = () => json(thought({ ...reply, words: "घर आओ", words_state: "ready", can_retry: false }), 202);
+  fireEvent.click(again);
+  expect(await screen.findByText("घर आओ")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try the words again" })).toBeNull();
 });
 
 test("a refusal shows the reason the backend gave", async () => {

@@ -170,10 +170,12 @@ async def correct_words(ctx: VoiceContext, owner_id: UUID, thought_id: UUID, wor
 
 async def try_words_again(ctx: VoiceContext, owner_id: UUID, thought_id: UUID) -> Thought:
     thought = await get(ctx, owner_id, thought_id)
-    stuck = thought.words_state == "pending" and now() - thought.updated_at > STUCK_AFTER
-    if thought.words_state in ("failed", "partial") or stuck:
-        return await _redo(ctx, thought)
-    return thought
+    return await _redo(ctx, thought) if can_retry(thought) else thought
+
+
+def can_retry(thought: Thought) -> bool:
+    is_stuck = thought.words_state == "pending" and now() - thought.updated_at > STUCK_AFTER
+    return is_stuck or thought.words_state in ("failed", "partial")
 
 
 async def _redo(ctx: VoiceContext, thought: Thought, **changes: Any) -> Thought:
@@ -210,9 +212,10 @@ async def show(ctx: VoiceContext, thought: Thought) -> ThoughtOut:
         voice_url=await link(thought.voice_path),
         photo_url=await link(thought.photo_path),
         read_aloud_url=await link(thought.read_aloud_path),
+        can_retry=can_retry(thought),
         **{
             name: getattr(thought, name)
             for name in ThoughtOut.model_fields
-            if not name.endswith("_url")
+            if not name.endswith("_url") and name != "can_retry"
         },
     )

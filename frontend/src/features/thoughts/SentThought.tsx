@@ -11,8 +11,8 @@ import {
   shareThought,
   stopSharing,
   type Thought,
-  tryWordsAgain,
 } from "./api";
+import { RetryWords } from "./RetryWords";
 
 interface SentThoughtProps {
   initial: Thought;
@@ -26,7 +26,6 @@ export function SentThought({ initial, person, myName, onAnother }: SentThoughtP
   const words = useWords();
   const load = useCallback(() => getThought(initial.id), [initial.id]);
   const { thought, setThought, renew } = useLiveThought(initial, load);
-  const isUnfinished = thought.words_state === "failed" || thought.words_state === "partial";
 
   return (
     <>
@@ -37,20 +36,11 @@ export function SentThought({ initial, person, myName, onAnother }: SentThoughtP
         <Letter from={myName} to={person.nickname} date={new Date(thought.created_at)}>
           <ThoughtContent thought={thought} from={myName} renew={renew} />
         </Letter>
-        {isUnfinished && (
-          <>
-            <p className="note" role="status">
-              {words.sent.noWords(person.nickname)}
-            </p>
-            <button
-              type="button"
-              className="button button--quiet"
-              onClick={() => void tryWordsAgain(thought.id).then(setThought, () => undefined)}
-            >
-              {words.sent.tryAgain}
-            </button>
-          </>
-        )}
+        <RetryWords
+          thought={thought}
+          note={words.sent.noWords(person.nickname)}
+          onRetried={setThought}
+        />
         {thought.words && thought.words_state !== "pending" && (
           <FixWords
             key={thought.words}

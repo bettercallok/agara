@@ -40,7 +40,7 @@ export function ThoughtContent({ thought, from, renew }: ThoughtContentProps) {
           </p>
         </div>
       )}
-      {thought.words_state === "pending" && (
+      {thought.words_state === "pending" && !thought.can_retry && (
         <p className="note" role="status">
           {words.thought.findingWords}
         </p>

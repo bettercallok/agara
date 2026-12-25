@@ -74,6 +74,8 @@ export const en = {
     you: "you",
     noWords: (name: string) =>
       `We couldn't finish the written words. ${name} can still open what you sent.`,
+    noReplyWords: (name: string) =>
+      `We couldn't finish the written words. What ${name} sent is safe.`,
     tryAgain: "Try the words again",
     fix: "Fix the words",
     fixLabel: "What you said",
