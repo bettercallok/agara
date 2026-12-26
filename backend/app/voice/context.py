@@ -88,6 +88,9 @@ class Calendars(Protocol):
     async def book(self, moment: "Moment") -> str | None:
         """Add an agreed moment to the calendars. Returns its Meet link, if it has one."""
 
+    async def cancel(self, moment: "Moment") -> None:
+        """Take a booked moment out of the calendars again. `moment` is as it was when booked."""
+
     async def events(self, user_id: UUID, span: "Window") -> "list[CalendarEvent] | None":
         """What is in this person's own calendar, and only ever shown to them. None if they have
         not connected one."""
@@ -100,6 +103,9 @@ class NoCalendars:
         return windows
 
     async def book(self, moment):
+        return None
+
+    async def cancel(self, moment):
         return None
 
     async def events(self, user_id, span):

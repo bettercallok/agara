@@ -29,6 +29,7 @@ from app.features.moments.models import Moment, Window
 class Calendars(Protocol):
     async def free(self, user_id: UUID, windows: list[Window]) -> list[Window]: ...
     async def book(self, moment: Moment) -> str | None: ...
+    async def cancel(self, moment: Moment) -> None: ...
     async def events(self, user_id: UUID, span: Window) -> list[CalendarEvent] | None: ...
 
 
@@ -40,6 +41,9 @@ class NoCalendars:
         return windows
 
     async def book(self, moment: Moment) -> str | None:
+        return None
+
+    async def cancel(self, moment: Moment) -> None:
         return None
 
     async def events(self, user_id: UUID, span: Window) -> list[CalendarEvent] | None:
@@ -70,6 +74,9 @@ class MockCalendars:
 
     async def book(self, moment: Moment) -> str | None:
         # The mock does not generate a Meet link; the asker pastes one (SRS).
+        return None
+
+    async def cancel(self, moment: Moment) -> None:
         return None
 
     async def events(self, user_id: UUID, span: Window) -> list[CalendarEvent] | None:
@@ -134,7 +141,16 @@ class GoogleCalendars:
             summary="Agara call",
             attendees=attendees,
             conference_request_id=str(moment.id),
+            event_id=_event_id(moment),
         )
+
+    async def cancel(self, moment: Moment) -> None:
+        """Remove the event that `book` made. Google tells everyone who was invited."""
+        token = await self.token_provider(moment.asker_id)
+        if token is None or moment.chosen_start is None:
+            return
+        end = moment.chosen_start + timedelta(minutes=moment.minutes)
+        await _delete_event(token, _event_id(moment), moment.join_url, moment.chosen_start, end)
 
     async def events(self, user_id: UUID, span: Window) -> list[CalendarEvent] | None:
         """What is in their own calendar, soonest first. None if none is connected."""
@@ -224,11 +240,13 @@ async def _insert_event(
     summary: str,
     attendees: list[dict[str, str]],
     conference_request_id: str,
+    event_id: str,
 ) -> str | None:
     """Creates a Google Calendar event with a Meet link. Returns the hangoutLink."""
     import httpx
 
     event = {
+        "id": event_id,
         "summary": summary,
         "start": {"dateTime": start.isoformat()},
         "end": {"dateTime": end.isoformat()},
@@ -251,6 +269,38 @@ async def _insert_event(
         r.raise_for_status()
         data = r.json()
     return data.get("hangoutLink")
+
+
+def _event_id(moment: Moment) -> str:
+    """Ours, so the event can be found again. A new one each round, as Google never reuses one."""
+    return f"{moment.id.hex}{moment.round:03d}"
+
+
+async def _delete_event(
+    token: str, event_id: str, meet_link: str | None, start: datetime, end: datetime
+) -> None:
+    import httpx
+
+    events = f"{GOOGLE_API}/calendar/v3/calendars/primary/events"
+    headers = {"Authorization": f"Bearer {token}"}
+    async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
+
+        async def delete(which: str) -> bool:
+            r = await client.delete(f"{events}/{which}", params={"sendUpdates": "all"})
+            if r.status_code in (404, 410):
+                return False
+            r.raise_for_status()
+            return True
+
+        if await delete(event_id) or meet_link is None:
+            return
+        # Booked before events had our own ID. Its Meet link says which one it is.
+        span = {"timeMin": start.isoformat(), "timeMax": end.isoformat(), "singleEvents": "true"}
+        r = await client.get(events, params=span)
+        r.raise_for_status()
+        for item in r.json().get("items", []):
+            if item.get("hangoutLink") == meet_link:
+                await delete(item["id"])
 
 
 # --- Pure helpers for mock + test -------------------------------------------

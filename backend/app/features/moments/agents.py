@@ -8,15 +8,16 @@ AI ever picks a time. An agent only agrees by itself for someone who has allowed
 import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
+from uuid import UUID
 
-from app.agent.times import NOTICE, When, times_to_offer, windows_for
+from app.agent.times import NOTICE, When, span_of, times_to_offer, windows_for
 from app.features.chat.inbox import tell
 from app.features.chat.models import MomentCard
 from app.voice.context import VoiceContext
 from app.voice.errors import Refused
 
 from . import service as moments
-from .models import Moment, Window, expiry_of, now, without
+from .models import Moment, Window, expiry_of, now, overlap, without
 
 log = logging.getLogger("agara.agents")
 
@@ -70,6 +71,38 @@ async def ask_me_again(ctx: VoiceContext, moment: Moment) -> None:
     await ctx.allowed.remove(moment.other_id, moment.asker_id)
 
 
+async def other_times(
+    ctx: VoiceContext, user_id: UUID, moment: Moment, wanted: When, busy: When
+) -> Moment:
+    """The moment as it would be if this person moved it. Nothing changes yet.
+
+    `wanted` is when they would like it instead, and `busy` is when they can't.
+    """
+    here = now().astimezone((await ctx.directory.profile(user_id)).time_zone)
+    is_asker = user_id == moment.asker_id
+    refused = moment.refused
+    if moment.chosen_start:
+        refused = [*refused, moment.chosen_start]
+    elif wanted == When():
+        refused = [*refused, *moment.options]
+    taken = [span_of(busy, here)] if busy != When() else []
+    named = windows_for(wanted, moment.minutes, here) if wanted != When() else moment.windows
+    windows = named if is_asker else moment.windows
+    draft = replace(moment, refused=refused, windows=without(windows, taken))
+    # Only the one who asked can go outside the days they gave.
+    options = await _times_for_both(ctx, replace(draft, windows=overlap(draft.windows, named)))
+    if not options and is_asker and wanted == When():
+        week = without(windows_for(When(), moment.minutes, here), taken)
+        draft = replace(draft, windows=week)
+        options = await _times_for_both(ctx, draft)
+    return replace(draft, options=options)
+
+
+async def move(ctx: VoiceContext, moment: Moment, draft: Moment) -> Moment:
+    """Offer the times in `draft` instead. An agreed time is given up, and leaves the calendars."""
+    return await _propose(ctx, draft, gives_up=moment if moment.chosen_start else None)
+
+
 async def _look(ctx: VoiceContext, moment: Moment) -> Moment:
     return await _propose(ctx, replace(moment, options=await _times_for_both(ctx, moment)))
 
@@ -78,9 +111,13 @@ async def _times_for_both(ctx: VoiceContext, moment: Moment) -> list[datetime]:
     soonest = now() + NOTICE
     free = [Window(max(w.start, soonest), w.end) for w in moment.windows if w.end > soonest]
     zones = []
-    for user_id in (moment.asker_id, moment.other_id):
+    for user_id in _users(moment):
         free = await moments.free_for(ctx, user_id, free)
         zones.append((await ctx.directory.profile(user_id)).time_zone)
+    if moment.other_id is None:
+        # Someone with no app has no calendar here, but still sleeps at night.
+        person = await ctx.directory.person(moment.asker_id, moment.person_id)
+        zones += [person.time_zone] if person else []
     for margin in (AROUND_A_NO, timedelta()):
         refused = [
             Window(slot.start - margin, slot.end + margin)
@@ -91,7 +128,9 @@ async def _times_for_both(ctx: VoiceContext, moment: Moment) -> list[datetime]:
     return []
 
 
-async def _propose(ctx: VoiceContext, moment: Moment, is_news: bool = True) -> Moment:
+async def _propose(
+    ctx: VoiceContext, moment: Moment, is_news: bool = True, gives_up: Moment | None = None
+) -> Moment:
     """Put the new times to the other person, or say that there are none left."""
     options = moment.options
     saved = await ctx.moments.next_round(
@@ -99,15 +138,18 @@ async def _propose(ctx: VoiceContext, moment: Moment, is_news: bool = True) -> M
             moment,
             state="asking" if options else "suggesting",
             expires_at=expiry_of(options) if options else now() + WAITS,
-        )
+        ),
+        gives_up=gives_up and gives_up.chosen_start,
     )
     if saved is None:
         # Another tap settled it or moved it on a moment ago.
         return await ctx.moments.get(moment.id) or moment
+    if gives_up:
+        await moments.unbook(ctx, gives_up)
     if agreed := await _agree_alone(ctx, saved):
         return agreed
     if is_news:
-        for user_id in (saved.asker_id, saved.other_id):
+        for user_id in _users(saved):
             card = MomentCard(moment_id=saved.id)
             await tell(ctx, user_id, card, saved.id, f"round {saved.round}")
     return saved
@@ -115,7 +157,7 @@ async def _propose(ctx: VoiceContext, moment: Moment, is_news: bool = True) -> M
 
 async def _agree_alone(ctx: VoiceContext, moment: Moment) -> Moment | None:
     """Their agent takes the first time that still suits both, if they have allowed it to."""
-    if not await ctx.allowed.has(moment.other_id, moment.asker_id):
+    if moment.other_id is None or not await ctx.allowed.has(moment.other_id, moment.asker_id):
         return None
     for start in await moments.options_now(ctx, moment):
         try:
@@ -129,6 +171,10 @@ async def _agree_alone(ctx: VoiceContext, moment: Moment) -> Moment | None:
             log.error("agent could not agree: %s", type(error).__name__)
             return None
     return None
+
+
+def _users(moment: Moment) -> list[UUID]:
+    return [user_id for user_id in (moment.asker_id, moment.other_id) if user_id]
 
 
 def _holds(window: Window, slot: Window) -> bool:

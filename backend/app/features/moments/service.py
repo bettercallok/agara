@@ -97,8 +97,30 @@ async def answer(ctx: VoiceContext, moment: Moment, start: datetime | None) -> M
     if settled.state == "agreed":
         settled = await _book(ctx, settled)
     for user_id in {settled.asker_id, settled.other_id} - {None}:
-        await tell(ctx, user_id, MomentCard(moment_id=settled.id), settled.id, settled.state)
+        # A call that was moved is agreed a second time, and they hear of that too.
+        event = f"{settled.state} {settled.round}"
+        await tell(ctx, user_id, MomentCard(moment_id=settled.id), settled.id, event)
     return settled
+
+
+async def withdraw(ctx: VoiceContext, moment: Moment) -> Moment:
+    """Either of the two calls it off, whether or not a time was agreed."""
+    stopped = await ctx.moments.withdraw(moment.id)
+    if stopped is None:
+        return await ctx.moments.get(moment.id) or moment
+    if moment.state == "agreed":
+        await unbook(ctx, moment)
+    for user_id in {stopped.asker_id, stopped.other_id} - {None}:
+        await tell(ctx, user_id, MomentCard(moment_id=stopped.id), stopped.id, "withdrawn")
+    return stopped
+
+
+async def unbook(ctx: VoiceContext, moment: Moment) -> None:
+    """Take an agreed call out of the calendars. `moment` is as it was while it was agreed."""
+    try:
+        await ctx.calendars.cancel(moment)
+    except Exception as error:  # noqa: BLE001
+        log.error("unbooking failed: %s", type(error).__name__)
 
 
 async def _is_still_free(ctx: VoiceContext, moment: Moment, start: datetime) -> bool:

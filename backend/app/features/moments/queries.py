@@ -31,9 +31,12 @@ class MomentStore(Protocol):
         """Settle on a time that is on offer. None if it was already settled or stopped, or if
         other times are on offer by now: the first answer wins."""
 
-    async def next_round(self, moment: Moment) -> Moment | None:
+    async def next_round(self, moment: Moment, gives_up: datetime | None = None) -> Moment | None:
         """Save its new times as the round after `moment.round`. None if it was settled, stopped
-        or moved on since."""
+        or moved on since. `gives_up` is the agreed time this replaces, if there is one."""
+
+    async def withdraw(self, moment_id: UUID) -> Moment | None:
+        """Call it off, also when a time is agreed. None if it was over already."""
 
     async def close(self, moment_id: UUID) -> Moment | None:
         """It didn't work out this time. None if it was already settled or stopped."""
@@ -72,12 +75,19 @@ class MemoryMoments:
             return None
         return self._change(moment_id, _OPEN, state="agreed", chosen_start=start)
 
-    async def next_round(self, moment):
+    async def next_round(self, moment, gives_up=None):
         row = self.rows.get(moment.id)
-        if row is None or row.round != moment.round:
+        if row is None or (row.round, row.chosen_start) != (moment.round, gives_up):
             return None
         changes = {name: getattr(moment, name) for name in _ROUND}
-        return self._change(moment.id, _OPEN, **changes, round=moment.round + 1)
+        changes |= {"round": moment.round + 1, "moved_from": gives_up or row.moved_from}
+        return self._change(moment.id, _LIVE, **changes, chosen_start=None, join_url=None)
+
+    async def withdraw(self, moment_id):
+        row = self.rows.get(moment_id)
+        changes = {"moved_from": row and (row.chosen_start or row.moved_from)}
+        changes |= {"state": "withdrawn", "chosen_start": None, "join_url": None}
+        return self._change(moment_id, _LIVE, **changes)
 
     async def close(self, moment_id):
         return self._change(moment_id, _OPEN, state="closed")
@@ -94,6 +104,7 @@ class MemoryMoments:
 
 
 _OPEN = ("looking", "asking", "suggesting")
+_LIVE = (*_OPEN, "agreed")
 # What a new round may change.
 _ROUND = ("state", "windows", "options", "refused", "expires_at")
 
@@ -134,19 +145,31 @@ class PostgresMoments:
             start,
         )
 
-    async def next_round(self, moment):
+    async def next_round(self, moment, gives_up=None):
         return await self._one(
             "update moments set state = %s, windows = %s, options = %s, refused = %s,"
-            " expires_at = %s, round = round + 1, updated_at = now()"
-            " where id = %s and state = any(%s) and round = %s returning {}",
+            " expires_at = %s, round = round + 1, updated_at = now(),"
+            " moved_from = coalesce(chosen_start, moved_from), chosen_start = null, join_url = null"
+            " where id = %s and state = any(%s) and round = %s"
+            " and chosen_start is not distinct from %s::timestamptz returning {}",
             moment.state,
             _json(moment.windows),
             moment.options,
             moment.refused,
             moment.expires_at,
             moment.id,
-            list(_OPEN),
+            list(_LIVE),
             moment.round,
+            gives_up,
+        )
+
+    async def withdraw(self, moment_id):
+        return await self._one(
+            "update moments set state = 'withdrawn', updated_at = now(),"
+            " moved_from = coalesce(chosen_start, moved_from), chosen_start = null, join_url = null"
+            " where id = %s and state = any(%s) returning {}",
+            moment_id,
+            list(_LIVE),
         )
 
     async def close(self, moment_id):

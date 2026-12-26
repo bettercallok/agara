@@ -102,6 +102,18 @@ def test_a_new_round_replaces_the_times_once(with_pool):
         assert (await store.agree(asked.id, later[0])).state == "agreed"
         assert await store.next_round(replace(new, round=2)) is None
 
+        # Moving it gives up the agreed time, but only the one that was seen.
+        assert await store.next_round(replace(new, round=2), gives_up=later[1]) is None
+        moved = await store.next_round(replace(new, round=2), gives_up=later[0])
+        assert (moved.state, moved.round, moved.chosen_start) == ("asking", 3, None)
+        assert moved.moved_from == later[0] and moved.join_url is None
+
+        await store.agree(asked.id, later[1])
+        stopped = await store.withdraw(asked.id)
+        assert (stopped.state, stopped.chosen_start) == ("withdrawn", None)
+        assert stopped.moved_from == later[1]
+        assert await store.withdraw(asked.id) is None
+
     with_pool(work)
 
 

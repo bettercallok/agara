@@ -48,6 +48,8 @@ class Moment:
     round: int = 1
     # Every time that was offered and turned down.
     refused: list[datetime] = field(default_factory=list)
+    # The agreed time that was given up, once the call is moved or cancelled.
+    moved_from: datetime | None = None
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=now)
     updated_at: datetime = field(default_factory=now)
@@ -78,6 +80,12 @@ def without(windows: list[Window], taken: list[Window]) -> list[Window]:
         ]
         windows = [piece for piece in pieces if piece.start < piece.end]
     return windows
+
+
+def overlap(one: list[Window], other: list[Window]) -> list[Window]:
+    """The time that is in both."""
+    both = (Window(max(a.start, b.start), min(a.end, b.end)) for a in one for b in other)
+    return [window for window in both if window.start < window.end]
 
 
 def expiry_of(options: list[datetime]) -> datetime:
