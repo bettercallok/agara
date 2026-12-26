@@ -70,24 +70,64 @@ async def understand(
     now: datetime,
     earlier: Request | None = None,
     voice_id: UUID | None = None,
+    last_person: Person | None = None,
 ) -> Request:
     """Raises SpeechError when the AI cannot be reached.
 
     `earlier` is a request that is still open, which these words may answer or change.
-    `voice_id` is the voice note they were spoken in.
+    `voice_id` is the voice note they were spoken in. `last_person` is who the chat was about just
+    before, for words like "her" or "again".
     """
     message = said
     if earlier:
+        # An open request holds its own person.
+        last_person = None
+    elif last_person:
+        message = f"<talked_about_last>{last_person.nickname}</talked_about_last>\n"
+        message += f"<new_words>{said}</new_words>"
+    if earlier:
         so_far = json.dumps(as_form(earlier, people), ensure_ascii=False)
         message = f"<request_so_far>{so_far}</request_so_far>\n<new_words>{said}</new_words>"
-    filled = await reader.fill_in(_form(people), _instructions(people, now), message)
+    form, instructions = _form(people), _instructions(people, now)
+    if last_person:
+        form["properties"]["points_back"] = {"type": ["string", "null"]}
+        form["required"].append("points_back")
+        instructions += _POINTS_BACK
+    filled = await reader.fill_in(form, instructions, message)
     if earlier and filled.get("is_new_request") is False:
         changed = _checked(filled, f"{said} {earlier.words_to_send or ''}", people, now)
         # What was said for one person never goes to another, whatever the AI makes of it.
         if earlier.person_id in (None, changed.person_id):
             # The first note holds the request. "No, Sunday" is not something to send to anyone.
             return changed.model_copy(update={"voice_id": earlier.voice_id})
-    return _checked(filled, said, people, now).model_copy(update={"voice_id": voice_id})
+    request = _checked(filled, said, people, now).model_copy(update={"voice_id": voice_id})
+    word = only_their_words(text_of(filled.get("points_back")), said)
+    if last_person and word and word.casefold() not in _NOBODY_KNOWN and _names_nobody(request):
+        # They see who it is before anything is sent.
+        request = request.model_copy(update={"person_id": last_person.id, "name_said": None})
+    return request
+
+
+_POINTS_BACK = """
+talked_about_last is the person the last messages were about.
+points_back: the one word in new_words that stands for that person, copied exactly, such as "her", \
+"him", "them", "usse", "unse", "unko" or "उनसे", or "again" or "phir" when they name nobody. \
+name_said is then null. points_back is null if they name anyone, and if no word stands for that \
+person. "you" and "aap" are the assistant, and "someone" and "kisi" are nobody yet. It never \
+changes the intent: a greeting is something_else, and "I want to talk to someone" is find_moment.
+"Usse Tuesday ko baat karni hai": find_moment, name_said null, day tuesday, points_back "Usse"
+"Tell him I reached": send_thought, name_said null, words_to_send "I reached", points_back "him"
+"Good morning": something_else, points_back null
+"""
+_PRONOUNS = {"her", "him", "them", "usse", "unse", "use", "unko", "usko"}
+_PRONOUNS |= {"उससे", "उनसे", "उसे", "उन्हें", "उनको", "उसको"}
+
+
+_NOBODY_KNOWN = {"you", "aap", "tum", "आप", "तुम", "someone", "somebody", "kisi", "किसी"}
+
+
+def _names_nobody(request: Request) -> bool:
+    return request.name_said is None or request.name_said.casefold() in _PRONOUNS
 
 
 def _instructions(people: list[Person], now: datetime) -> str:
@@ -239,7 +279,7 @@ def when_of(filled: dict[str, Any], said: str, today: date) -> When:
 
 
 def _near_day_said(day: Day, said: str) -> Day:
-    words = _split(said)
+    words = split_words(said)
     named = [near for near, spellings in NEAR_DAYS.items() if words & spellings]
     return named[0] if day in NEAR_DAYS and len(named) == 1 else day
 
@@ -273,9 +313,9 @@ def only_their_words(words: str | None, said: str) -> str | None:
     """Nothing the AI added may ever be sent in someone's name."""
     if words is None:
         return None
-    return words if _split(words) <= _split(said) else None
+    return words if split_words(words) <= split_words(said) else None
 
 
-def _split(text: str) -> set[str]:
+def split_words(text: str) -> set[str]:
     # Split at spaces and punctuation. "\w" would break Hindi words at their vowel signs.
     return set(re.split(r"[\s.,!?;:'\"“”‘’()।…-]+", text.casefold())) - {""}

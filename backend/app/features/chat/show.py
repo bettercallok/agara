@@ -13,6 +13,8 @@ from .models import (
     CalendarCard,
     CallCard,
     CallOut,
+    CancelCard,
+    CancelOut,
     Card,
     CardOut,
     ChatMessage,
@@ -22,6 +24,8 @@ from .models import (
     MessageOut,
     MomentCard,
     MomentOut,
+    MoveCard,
+    MoveOut,
     NoTimesCard,
     NoTimesOut,
     PlanCard,
@@ -80,6 +84,8 @@ async def _card(ctx: VoiceContext, me: UUID, card: Card) -> CardOut | None:
         case MomentCard():
             moment = await ctx.moments.get(card.moment_id)
             return moment and await _moment(ctx, me, moment)
+        case MoveCard() | CancelCard():
+            return await _change(ctx, me, card)
         case ThoughtCard():
             return await _thought(ctx, me, card)
         case HelpCard():
@@ -135,6 +141,8 @@ async def _moment(ctx: VoiceContext, me: UUID, moment: Moment) -> MomentOut | No
         state = "agreed"
     elif moment.state == "closed":
         state = "none_suited"
+    elif moment.state == "withdrawn":
+        state = "cancelled"
     elif moment.state == "suggesting" and moment.is_open:
         state = "out_of_times"
     else:
@@ -148,6 +156,7 @@ async def _moment(ctx: VoiceContext, me: UUID, moment: Moment) -> MomentOut | No
         way=moment.way,
         state=state,
         round=moment.round,
+        moved_from=moment.moved_from,
         is_again=bool(moment.refused),
         agent_may_agree=not is_mine and await ctx.allowed.has(me, moment.asker_id),
         options=options,
@@ -155,6 +164,18 @@ async def _moment(ctx: VoiceContext, me: UUID, moment: Moment) -> MomentOut | No
         join_url=moment.join_url,
         thought=await thoughts.show_receiver(ctx, thought) if thought else None,
         thought_id=moment.thought_id if is_mine else None,
+    )
+
+
+async def _change(ctx: VoiceContext, me: UUID, card: MoveCard | CancelCard) -> CardOut | None:
+    moment = await ctx.moments.get(card.moment_id)
+    nickname = moment and await _nickname(ctx, me, moment.asker_id, moment.person_id)
+    if not nickname:
+        return None
+    if isinstance(card, MoveCard):
+        return MoveOut(nickname=nickname, start=card.start, options=card.options)
+    return CancelOut(
+        nickname=nickname, has_app=moment.other_id is not None, start=moment.chosen_start
     )
 
 

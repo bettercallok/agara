@@ -25,6 +25,11 @@ def are_different(said: str, nickname: str) -> bool:
     return one is not None and other is not None and one != other
 
 
+def is_someone_else(said: str, nickname: str) -> bool:
+    """True when they said a word for a relative, and this person is not that relative."""
+    return _relative(said) is not None and _relative(said) != _relative(nickname)
+
+
 def _relative(name: str) -> int | None:
     # "Dada ji", "Dadaji" and "दादाजी" are all Dada.
     word = re.sub(r"[\s-]*(ji|जी)$", "", name.strip().casefold())

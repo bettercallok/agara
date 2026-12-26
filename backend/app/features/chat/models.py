@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.understand import Intent, Request
 from app.calendar.events import CalendarEvent
-from app.features.moments.models import Way, now
+from app.features.moments.models import Way, Window, now
 from app.features.reminders.store import State as ReminderState
 from app.features.thoughts.models import SeenThought
 
@@ -22,7 +22,16 @@ Author = Literal["me", "agent"]
 WhyWho = Literal["nobody_named", "not_in_circle", "not_heard", "no_answer", "daily_limit"]
 # The last three are for someone with no people yet, who can't tap a name instead.
 WhyHelp = Literal[
-    "not_understood", "nobody_yet", "time_passed", "not_heard", "no_answer", "daily_limit"
+    "not_understood",
+    "nobody_yet",
+    "time_passed",
+    "not_heard",
+    "no_answer",
+    "daily_limit",
+    # They have no call with that person.
+    "no_call",
+    # They said no to what the agent proposed.
+    "left_alone",
 ]
 
 
@@ -67,6 +76,27 @@ class MomentCard(_Kept):
     """A request to talk, for either of the two people."""
 
     kind: Literal["moment"] = "moment"
+    moment_id: UUID
+
+
+class MoveCard(_Kept):
+    """Other times for a call. The agreed time stands until they say yes."""
+
+    kind: Literal["move"] = "move"
+    moment_id: UUID
+    # How the call stood when this was worked out. If it changed since, this is out of date.
+    round: int
+    start: datetime | None
+    # Empty when nothing else suits both.
+    options: list[datetime]
+    windows: list[Window]
+    refused: list[datetime]
+
+
+class CancelCard(_Kept):
+    """Asks before a call is called off."""
+
+    kind: Literal["cancel"] = "cancel"
     moment_id: UUID
 
 
@@ -118,6 +148,8 @@ Card = Annotated[
     | NoTimesCard
     | CallCard
     | MomentCard
+    | MoveCard
+    | CancelCard
     | ThoughtCard
     | HelpCard
     | ReminderCard
@@ -192,7 +224,9 @@ class MomentOut(BaseModel):
     minutes: int
     way: Way
     # out_of_times: nothing left suits both, and the asker can let the agents look further ahead.
-    state: Literal["asking", "agreed", "none_suited", "out_of_times", "over"]
+    state: Literal["asking", "agreed", "none_suited", "out_of_times", "cancelled", "over"]
+    # The agreed time that was given up, when the call was moved or cancelled.
+    moved_from: datetime | None
     round: int
     # Other times were turned down before these.
     is_again: bool
@@ -204,6 +238,21 @@ class MomentOut(BaseModel):
     thought: SeenThought | None
     # For making the WhatsApp link. Only its own sender gets it.
     thought_id: UUID | None
+
+
+class MoveOut(BaseModel):
+    kind: Literal["move"] = "move"
+    nickname: str
+    # The agreed time. None while they are still being asked.
+    start: datetime | None
+    options: list[datetime]
+
+
+class CancelOut(BaseModel):
+    kind: Literal["cancel"] = "cancel"
+    nickname: str
+    has_app: bool
+    start: datetime | None
 
 
 class ThoughtCardOut(BaseModel):
@@ -243,6 +292,8 @@ CardOut = Annotated[
     | NoTimesOut
     | CallOut
     | MomentOut
+    | MoveOut
+    | CancelOut
     | ThoughtCardOut
     | HelpOut
     | ReminderOut

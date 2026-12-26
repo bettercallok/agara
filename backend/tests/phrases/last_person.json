@@ -1,0 +1,10 @@
+[
+  {"said": "I want to talk to her on Monday too", "person": "Riya", "day": "monday"},
+  {"said": "usse phir baat karni hai", "person": "Riya"},
+  {"said": "unse kal shaam ko baat karni hai", "person": "Riya", "day": "tomorrow", "part": "evening"},
+  {"said": "tell her I got the tickets", "intent": "send_thought", "person": "Riya", "words_to_send": "I got the tickets"},
+  {"said": "I want to talk to Dadi on Sunday", "person": "Dadi", "day": "sunday"},
+  {"said": "I want to talk to someone", "person": "nobody"},
+  {"said": "Nana se baat karni hai", "person": "Nana"},
+  {"said": "how are you", "intent": "something_else"}
+]

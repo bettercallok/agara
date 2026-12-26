@@ -34,12 +34,15 @@ async def understand_all(
     now: datetime,
     earlier: Request | None = None,
     voice_id: UUID | None = None,
+    last_person: Person | None = None,
 ) -> Request:
     """An errand, or else a request to talk. See `understand` for the rest."""
     is_errand = earlier is not None and earlier.intent in ERRANDS
     errand, talk = await asyncio.gather(
         _errand(reader, said, now, earlier if is_errand else None),
-        understand(reader, said, people, now, None if is_errand else earlier, voice_id),
+        understand(
+            reader, said, people, now, None if is_errand else earlier, voice_id, last_person
+        ),
     )
     return errand or talk
 
