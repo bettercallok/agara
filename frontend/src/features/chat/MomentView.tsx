@@ -3,7 +3,15 @@ import { TimeButtons } from "../../voice/TimeButtons";
 import { whenOf } from "../../voice/when";
 import { useWords } from "../../voice/words";
 import { Received, type Run, WhatsAppLink } from "./AgentCard";
-import { addMeetLink, answerMoment, getMessage, type MomentCard } from "./api";
+import {
+  addMeetLink,
+  answerMoment,
+  declineMoment,
+  getMessage,
+  letAgentAgree,
+  lookLater,
+  type MomentCard,
+} from "./api";
 
 interface MomentViewProps {
   messageId: string;
@@ -21,12 +29,17 @@ export function MomentView({ messageId, card, isBusy, run }: MomentViewProps) {
   if (card.state === "none_suited") {
     return card.is_mine ? (
       <>
-        <h2 className="card__title">{words.noneSuited(nickname)}</h2>
+        <h2 className="card__title">
+          {card.has_app ? words.notThisTime(nickname) : words.noneSuited(nickname)}
+        </h2>
         <p>{words.tryAnother}</p>
       </>
     ) : (
       <h2 className="card__title">{words.youDeclined(nickname)}</h2>
     );
+  }
+  if (card.state === "out_of_times") {
+    return <OutOfTimes card={card} isBusy={isBusy} run={run} />;
   }
   if (!card.is_mine) {
     return <Question messageId={messageId} card={card} isBusy={isBusy} run={run} />;
@@ -34,11 +47,48 @@ export function MomentView({ messageId, card, isBusy, run }: MomentViewProps) {
   return (
     <>
       <h2 className="card__title">
-        {card.has_app ? words.asked(nickname) : words.askedLink(nickname)}
+        {!card.has_app
+          ? words.askedLink(nickname)
+          : card.is_again
+            ? words.askedAgain(nickname)
+            : words.asked(nickname)}
       </h2>
+      {card.is_again && <Times options={card.options} />}
       <p>{words.askedBody}</p>
       {!card.has_app && card.thought_id && (
         <WhatsAppLink thoughtId={card.thought_id} name={nickname} />
+      )}
+    </>
+  );
+}
+
+function Times({ options }: { options: string[] }) {
+  const { locale } = useWords();
+  return (
+    <ul className="card__times">
+      {options.map((start) => (
+        <li key={start}>{whenOf(start, locale)}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** Nothing is left that suits both. Only the asker can say where else to look. */
+function OutOfTimes({ card, isBusy, run }: Omit<MomentViewProps, "messageId">) {
+  const words = useWords().chat;
+  return (
+    <>
+      <h2 className="card__title">{words.outOfTimes(card.nickname)}</h2>
+      <p>{card.is_mine ? words.outOfTimesBody : words.waitForLater(card.nickname)}</p>
+      {card.is_mine && (
+        <button
+          type="button"
+          className="button button--main"
+          disabled={isBusy}
+          onClick={() => run(() => lookLater(card.moment_id))}
+        >
+          {words.lookLater}
+        </button>
       )}
     </>
   );
@@ -54,13 +104,37 @@ function Question({ messageId, card, isBusy, run }: MomentViewProps) {
   }, [messageId]);
   return (
     <>
-      <h2 className="card__title">{words.wantsToTalk(card.nickname, card.minutes)}</h2>
-      {thought && <Received initial={thought} from={card.nickname} load={load} />}
+      <h2 className="card__title">
+        {card.is_again
+          ? words.otherTimes(card.nickname, card.minutes)
+          : words.wantsToTalk(card.nickname, card.minutes)}
+      </h2>
+      {thought && !card.is_again && <Received initial={thought} from={card.nickname} load={load} />}
       <TimeButtons
         options={card.options}
         isBusy={isBusy}
-        onAnswer={(start) => run(() => answerMoment(card.moment_id, start))}
+        noneLabel={words.findOthers}
+        onAnswer={(start) => run(() => answerMoment(card.moment_id, start, card.round))}
       />
+      <button
+        type="button"
+        className="button button--plain"
+        disabled={isBusy}
+        onClick={() => run(() => declineMoment(card.moment_id))}
+      >
+        {words.notNow}
+      </button>
+      <div className="card__more stack">
+        <p className="note">{words.letAgentBody(card.nickname)}</p>
+        <button
+          type="button"
+          className="button button--quiet"
+          disabled={isBusy}
+          onClick={() => run(() => letAgentAgree(card.moment_id, true))}
+        >
+          {words.letAgent}
+        </button>
+      </div>
     </>
   );
 }
@@ -107,6 +181,19 @@ function Agreed({ card, isBusy, run }: Omit<MomentViewProps, "messageId">) {
             {words.chat.addLink}
           </button>
         </form>
+      )}
+      {card.agent_may_agree && (
+        <div className="card__more stack">
+          <p className="note">{words.chat.agentMayAgree(card.nickname)}</p>
+          <button
+            type="button"
+            className="button button--plain"
+            disabled={isBusy}
+            onClick={() => run(() => letAgentAgree(card.moment_id, false))}
+          >
+            {words.chat.askMeFirst}
+          </button>
+        </div>
       )}
     </>
   );

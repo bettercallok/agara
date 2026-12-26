@@ -191,7 +191,13 @@ class MomentOut(BaseModel):
     has_app: bool
     minutes: int
     way: Way
-    state: Literal["asking", "agreed", "none_suited", "over"]
+    # out_of_times: nothing left suits both, and the asker can let the agents look further ahead.
+    state: Literal["asking", "agreed", "none_suited", "out_of_times", "over"]
+    round: int
+    # Other times were turned down before these.
+    is_again: bool
+    # Your agent may agree with this person by itself. Never true for the asker.
+    agent_may_agree: bool
     options: list[datetime]
     chosen_start: datetime | None
     join_url: str | None

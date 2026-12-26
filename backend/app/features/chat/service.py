@@ -6,10 +6,10 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid5
 
 from app.agent.errands import understand_all
-from app.agent.times import quiet_windows, span_of, time_to_remind, times_to_offer, windows_for
+from app.agent.times import span_of, time_to_remind, times_to_offer, windows_for
 from app.agent.understand import Request
 from app.features.moments import service as moments
-from app.features.moments.models import Moment, expiry_of, now, without
+from app.features.moments.models import Moment, expiry_of, now
 from app.features.reminders.store import Reminder
 from app.features.thoughts import service as thoughts
 from app.features.thoughts.models import Thought
@@ -218,16 +218,8 @@ async def _times(
     zone = profile.time_zone
     minutes = request.minutes or USUAL_MINUTES
     wished = windows_for(request.when, minutes, now().astimezone(zone))
-    try:
-        free = await ctx.calendars.free(owner_id, wished)
-    except Exception as error:  # noqa: BLE001
-        # They see the times before anything is sent, and it is checked again before booking.
-        log.error("calendar check failed: %s", type(error).__name__)
-        free = wished
-    free = without(free, await moments.taken(ctx, owner_id))
-    if profile.quiet_hours and not request.when.at:
-        # A clock time they named themselves matters more than their usual quiet hours.
-        free = without(free, quiet_windows(free, profile.quiet_hours, zone))
+    # A clock time they named themselves matters more than their usual quiet hours.
+    free = await moments.free_for(ctx, owner_id, wished, keeps_quiet=not request.when.at)
     return times_to_offer(free, minutes, [zone, person.time_zone])
 
 

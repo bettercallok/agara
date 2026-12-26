@@ -28,7 +28,12 @@ class MomentStore(Protocol):
         """What this person has agreed to, with either of the two asking, and is still ahead."""
 
     async def agree(self, moment_id: UUID, start: datetime) -> Moment | None:
-        """Settle on a time. None if it was already settled or stopped: the first answer wins."""
+        """Settle on a time that is on offer. None if it was already settled or stopped, or if
+        other times are on offer by now: the first answer wins."""
+
+    async def next_round(self, moment: Moment) -> Moment | None:
+        """Save its new times as the round after `moment.round`. None if it was settled, stopped
+        or moved on since."""
 
     async def close(self, moment_id: UUID) -> Moment | None:
         """It didn't work out this time. None if it was already settled or stopped."""
@@ -62,7 +67,17 @@ class MemoryMoments:
         ]
 
     async def agree(self, moment_id, start):
+        row = self.rows.get(moment_id)
+        if row is None or start not in row.options:
+            return None
         return self._change(moment_id, _OPEN, state="agreed", chosen_start=start)
+
+    async def next_round(self, moment):
+        row = self.rows.get(moment.id)
+        if row is None or row.round != moment.round:
+            return None
+        changes = {name: getattr(moment, name) for name in _ROUND}
+        return self._change(moment.id, _OPEN, **changes, round=moment.round + 1)
 
     async def close(self, moment_id):
         return self._change(moment_id, _OPEN, state="closed")
@@ -79,6 +94,8 @@ class MemoryMoments:
 
 
 _OPEN = ("looking", "asking", "suggesting")
+# What a new round may change.
+_ROUND = ("state", "windows", "options", "refused", "expires_at")
 
 
 class PostgresMoments:
@@ -89,10 +106,9 @@ class PostgresMoments:
         query = sql.SQL("insert into moments ({}) values ({}) on conflict (id) do nothing").format(
             _names(COLUMNS), sql.SQL(", ").join(map(sql.Placeholder, COLUMNS))
         )
-        windows = [{"start": w.start.isoformat(), "end": w.end.isoformat()} for w in moment.windows]
         async with self._pool.connection() as db:
-            cursor = await db.execute(query, asdict(moment) | {"windows": Jsonb(windows)})
-            return cursor.rowcount == 1
+            values = asdict(moment) | {"windows": _json(moment.windows)}
+            return (await db.execute(query, values)).rowcount == 1
 
     async def get(self, moment_id):
         return await self._one("select {} from moments where id = %s", moment_id)
@@ -111,10 +127,26 @@ class PostgresMoments:
     async def agree(self, moment_id, start):
         return await self._one(
             "update moments set state = 'agreed', chosen_start = %s, updated_at = now()"
-            " where id = %s and state = any(%s) returning {}",
+            " where id = %s and state = any(%s) and %s = any(options) returning {}",
             start,
             moment_id,
             list(_OPEN),
+            start,
+        )
+
+    async def next_round(self, moment):
+        return await self._one(
+            "update moments set state = %s, windows = %s, options = %s, refused = %s,"
+            " expires_at = %s, round = round + 1, updated_at = now()"
+            " where id = %s and state = any(%s) and round = %s returning {}",
+            moment.state,
+            _json(moment.windows),
+            moment.options,
+            moment.refused,
+            moment.expires_at,
+            moment.id,
+            list(_OPEN),
+            moment.round,
         )
 
     async def close(self, moment_id):
@@ -142,6 +174,10 @@ class PostgresMoments:
             cursor = db.cursor(row_factory=dict_row)
             await cursor.execute(sql.SQL(query).format(_names(COLUMNS)), values)
             return [_moment(row) for row in await cursor.fetchall()]
+
+
+def _json(windows: list[Window]) -> Jsonb:
+    return Jsonb([{"start": w.start.isoformat(), "end": w.end.isoformat()} for w in windows])
 
 
 def _moment(row: dict) -> Moment:

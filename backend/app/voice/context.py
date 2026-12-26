@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from app.features.chat.queries import ChatStore
     from app.features.guest.attempts import WrongGuesses
     from app.features.guest.queries import GuestLinkStore
+    from app.features.moments.allowed import AllowedStore
     from app.features.moments.models import Moment, Window
     from app.features.moments.queries import MomentStore
     from app.features.reminders.store import ReminderStore
@@ -120,6 +121,8 @@ class VoiceContext:
     guest_links: "GuestLinkStore"
     wrong_guesses: "WrongGuesses"
     moments: "MomentStore"
+    # Whose requests a person's agent may agree to by itself.
+    allowed: "AllowedStore"
     chat: "ChatStore"
     reminders: "ReminderStore"
     directory: Directory

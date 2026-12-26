@@ -54,6 +54,12 @@
   text-wrap: balance;
 }
 
+.card__more {
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--paper-line);
+}
+
 .card__times {
   margin: 8px 0 0;
   padding-left: 22px;

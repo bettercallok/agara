@@ -7,7 +7,8 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 # looking: nobody has been asked yet. asking: the other person has the times on offer.
-# suggesting: they would like another time. The last three are final.
+# suggesting: no time is left that suits both, and the asker can let the agents look further ahead.
+# The last three are final.
 State = Literal["looking", "asking", "suggesting", "agreed", "closed", "withdrawn"]
 Way = Literal["meet", "phone"]
 
@@ -43,6 +44,10 @@ class Moment:
     state: State = "asking"
     chosen_start: datetime | None = None
     join_url: str | None = None
+    # Goes up each time the agents offer new times, so an old screen can't turn down newer ones.
+    round: int = 1
+    # Every time that was offered and turned down.
+    refused: list[datetime] = field(default_factory=list)
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=now)
     updated_at: datetime = field(default_factory=now)
@@ -55,6 +60,9 @@ class Moment:
     def options_left(self) -> list[datetime]:
         """The times on offer that have not passed."""
         return [start for start in self.options if start > now()]
+
+    def slot(self, start: datetime) -> Window:
+        return Window(start, start + timedelta(minutes=self.minutes))
 
 
 def without(windows: list[Window], taken: list[Window]) -> list[Window]:

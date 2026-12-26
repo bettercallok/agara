@@ -135,6 +135,8 @@ async def _moment(ctx: VoiceContext, me: UUID, moment: Moment) -> MomentOut | No
         state = "agreed"
     elif moment.state == "closed":
         state = "none_suited"
+    elif moment.state == "suggesting" and moment.is_open:
+        state = "out_of_times"
     else:
         state = "asking" if options else "over"
     return MomentOut(
@@ -145,6 +147,9 @@ async def _moment(ctx: VoiceContext, me: UUID, moment: Moment) -> MomentOut | No
         minutes=moment.minutes,
         way=moment.way,
         state=state,
+        round=moment.round,
+        is_again=bool(moment.refused),
+        agent_may_agree=not is_mine and await ctx.allowed.has(me, moment.asker_id),
         options=options,
         chosen_start=moment.chosen_start,
         join_url=moment.join_url,

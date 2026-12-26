@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta
 from uuid import UUID
 
+from app.agent.times import quiet_windows
 from app.features.chat.inbox import tell
 from app.features.chat.models import MomentCard
 from app.voice.context import VoiceContext
@@ -48,6 +49,24 @@ async def taken(ctx: VoiceContext, user_id: UUID) -> list[Window]:
     ]
 
 
+async def free_for(
+    ctx: VoiceContext, user_id: UUID, windows: list[Window], keeps_quiet: bool = True
+) -> list[Window]:
+    """The parts of these windows that suit one person: their calendar, their calls and, unless
+    they asked for that exact time, their quiet hours."""
+    try:
+        free = await ctx.calendars.free(user_id, windows)
+    except Exception as error:  # noqa: BLE001
+        # A person sees the times before anything is settled, and it is checked again then.
+        log.error("calendar check failed: %s", type(error).__name__)
+        free = windows
+    free = without(free, await taken(ctx, user_id))
+    profile = await ctx.directory.profile(user_id)
+    if profile.quiet_hours and keeps_quiet:
+        free = without(free, quiet_windows(free, profile.quiet_hours, profile.time_zone))
+    return free
+
+
 async def options_now(ctx: VoiceContext, moment: Moment) -> list[datetime]:
     """The times that can still be chosen: not passed, and not taken by another call since."""
     if not moment.is_open:
@@ -55,12 +74,8 @@ async def options_now(ctx: VoiceContext, moment: Moment) -> list[datetime]:
     busy = await taken(ctx, moment.asker_id)
     if moment.other_id:
         busy += await taken(ctx, moment.other_id)
-    length = timedelta(minutes=moment.minutes)
-    return [
-        start
-        for start in moment.options_left
-        if without([Window(start, start + length)], busy) == [Window(start, start + length)]
-    ]
+    slots = map(moment.slot, moment.options_left)
+    return [slot.start for slot in slots if without([slot], busy) == [slot]]
 
 
 async def answer(ctx: VoiceContext, moment: Moment, start: datetime | None) -> Moment:
@@ -88,7 +103,7 @@ async def answer(ctx: VoiceContext, moment: Moment, start: datetime | None) -> M
 
 async def _is_still_free(ctx: VoiceContext, moment: Moment, start: datetime) -> bool:
     """Look at both calendars once more, as hours may have passed since the times were offered."""
-    call = [Window(start, start + timedelta(minutes=moment.minutes))]
+    call = [moment.slot(start)]
     for user_id in {moment.asker_id, moment.other_id} - {None}:
         try:
             if await ctx.calendars.free(user_id, call) != call:
