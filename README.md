@@ -28,13 +28,14 @@ It runs on a computer with two demo accounts. It has not been tried on a real ph
 | Voice notes, written down, translated and read aloud in 11 languages | Works |
 | Web page for someone with no app: listen, answer, pick a time, call back | Works |
 | Data kept in Postgres | Works locally, not tried on Supabase |
+| Moving or cancelling a call by saying so, such as "I'm busy then" | Works |
 | Reminders: ask your agent in the chat, and it reminds you there | Works. No phone notifications yet |
 | Google Calendar: ask what you have planned, only offer times you are free, and make Meet links | Connecting works. Booking a call with a Meet link has not been tried with real accounts |
 | Who to call next | In progress |
 | Google login, and setting up your own agent: its name, your language and quiet hours | Works |
 | The home screen and a public address | Not started |
 | Adding your own people, and linking two accounts | Not started |
-| Their agent answering for them, once they allow it | Not started |
+| Both agents looking in both calendars until a time suits, and agreeing alone once you allow it | Works between the demo accounts, not tried with two real calendars |
 | The board: what you're watching, reading and making | Later |
 
 ## Run it

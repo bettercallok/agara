@@ -26,7 +26,7 @@ cp .env.example .env          # add SARVAM_API_KEY; keep APP_ENV=development
 cd frontend && npm install && npm run build
 cd ../backend && uv sync
 uv run python -m app.voice.check_sarvam                      # one real call to each voice model
-uv run python -m app.agent.check_phrases                     # 56 sentences, about a minute and 1 rupee
+uv run python -m app.agent.check_phrases                     # about 100 sentences, 4 minutes and a few rupees. Add follow_up to run only those
 uv run uvicorn app.voice.dev:app
 ```
 
@@ -90,7 +90,13 @@ install_voice(app, context, current_user=current_user)   # current_user returns 
 
 Phone numbers need their country code (`+91…`). One without it is ignored, not guessed.
 
-`moments` (`0005_moments.sql`, `features/moments`) is the shared request to talk, with the spec's names and states. The other person already gets the times as buttons. Their agent can answer first:
+`moments` (`0005_moments.sql`, `features/moments`) is the shared request to talk, with the spec's names and states. The other person gets the times as buttons. Their agent looks first (`features/moments/agents.py`):
+
+- **Before they see it:** times they are busy at are dropped. If none is left, both agents look for others.
+- **"None of these":** both calendars are read again and new times are offered, never one that was turned down. This goes on until a time is agreed or the asker's days run out. The asker can then tap "Try later days".
+- **Agreeing alone:** only for someone whose person tapped "Let my agent agree" (`agent_allowed`, `0007_agents_agree.sql`), and never while a calendar can't be read.
+
+Someone with no app has no agent, so "none of these" still ends it there. Another agent can be added the same way:
 
 ```python
 async def their_agent(moment: Moment) -> None:       # called once for each new request
@@ -98,7 +104,18 @@ async def their_agent(moment: Moment) -> None:       # called once for each new 
     await moments.answer(context, moment, start)     # agrees, books the call and tells both people
 ```
 
-`moment.windows` holds all the time the asker said would do, for suggesting another time. Suggesting one (state `suggesting`), withdrawing and the standing yes are not built. Two answers at once can never make two calls.
+`moment.windows` holds all the time the asker said would do. State `suggesting` means no time is left in it that suits both. Either person can move or cancel a call by telling their agent; the calendar event goes too (`Calendars.cancel`).
+
+### What the chat remembers
+
+`features/chat/recall.py` gathers the last few messages, the calls that are still ahead, and who was talked about last. With it:
+
+- **"I'm busy then, find another time"** moves the call that was just agreed. The agent shows new times that suit both, and the agreed one stands until the yes (`agent/follow_up.py`).
+- **"Cancel it"** and **"when is it?"** work the same way. A name they say always wins over the last one talked about.
+- **"her", "usse"** mean the person talked about last.
+- **"yes" and "no"**, typed on their own, answer what the agent just proposed. That is plain code (`agent/replies.py`).
+
+The AI has to quote the words it took a day or a person from. If they are not in the message, code drops them. Two answers at once can never make two calls.
 
 ### Gauravi: calendars, Meet and who to call
 
