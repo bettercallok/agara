@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { Me } from "../src/features/auth/api";
+import type { CalendarLink } from "../src/features/calendar/api";
 import { sendOrKeep, setOutboxOwner, waiting } from "../src/voice/outbox";
 import { json } from "./media";
 
@@ -22,6 +23,7 @@ const account = {
 
 let me: Me;
 let meStatus: number;
+let calendar: CalendarLink;
 let fetch: ReturnType<typeof stubBackend>;
 
 function stubBackend() {
@@ -32,6 +34,10 @@ function stubBackend() {
       if (init.method === "PUT") me = { ...me, account: { ...account, ...JSON.parse(String(init.body)) } };
       return json(me);
     }
+    if (path === "/v1/calendar") {
+      if (init.method === "DELETE") return new Response(null, { status: 204 });
+      return json(calendar);
+    }
     return json([]);
   });
 }
@@ -40,6 +46,7 @@ beforeEach(() => {
   sessionStorage.clear();
   me = { user_id: OM, suggested_name: "", account: null };
   meStatus = 200;
+  calendar = { is_available: true, is_connected: false, email: null };
   fetch = stubBackend();
   vi.stubGlobal("fetch", fetch);
 });
@@ -129,4 +136,22 @@ test("words that wait belong to whoever said them, and survive an expired login"
   expect(await waiting("/mine")).toEqual([]);
   setOutboxOwner("om");
   await waitFor(async () => expect(await waiting("/mine")).toHaveLength(1));
+});
+
+test("settings connect a calendar, and say when Google was not given enough", async () => {
+  sessionStorage.setItem("agara-demo-user", OM);
+  me.account = account;
+  open("/settings?calendar=incomplete");
+  expect(await screen.findByRole("button", { name: "Connect Google Calendar" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("both calendar boxes");
+});
+
+test("a connected calendar can be taken away", async () => {
+  sessionStorage.setItem("agara-demo-user", OM);
+  me.account = account;
+  calendar = { is_available: true, is_connected: true, email: "om@example.com" };
+  open("/settings?calendar=connected");
+  expect(await screen.findByText("Connected as om@example.com")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  expect(await screen.findByRole("button", { name: "Connect Google Calendar" })).toBeTruthy();
 });

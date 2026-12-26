@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.agent.times import When, times_to_offer, windows_for
+from app.agent.times import When, span_of, time_to_remind, times_to_offer, windows_for
 from app.features.moments.models import Window, without
 
 INDIA = ZoneInfo("Asia/Kolkata")
@@ -95,3 +95,51 @@ def test_taken_times_are_cut_out():
     assert without(at((9, 12), (14, 16)), at((8, 10), (15, 20))) == at((10, 12), (14, 15))
     assert without(at((9, 12)), at((12, 13))) == at((9, 12))
     assert without(at((9, 12)), at((8, 13))) == []
+
+
+SATURDAY_NOON = datetime(2026, 12, 26, 12, 0, tzinfo=INDIA)
+
+
+@pytest.mark.parametrize(
+    ("when", "expected"),
+    [
+        (When(), None),
+        (When("tomorrow"), "27 09:00"),
+        (When("sunday", part="evening"), "27 18:00"),
+        # It is past nine, so they mean the next one.
+        (When("saturday"), "02 09:00"),
+        (When("tomorrow", at=time(17)), "27 17:00"),
+        (When(at=time(17)), "26 17:00"),
+        (When(at=time(8)), "27 08:00"),
+        (When("today", at=time(8)), "26 08:00"),
+        (When("today"), "26 13:00"),
+        (When("monday", before=time(11)), "28 10:00"),
+        (When(on=date(2026, 12, 30), after=time(18)), "30 18:00"),
+        (When("next_week"), "28 09:00"),
+    ],
+)
+def test_when_to_remind(when, expected):
+    at = time_to_remind(when, SATURDAY_NOON)
+    assert (at and f"{at:%d %H:%M}") == expected
+
+
+@pytest.mark.parametrize(
+    ("when", "expected"),
+    [
+        (When(), "26 12:00 to 02 00:00"),
+        (When("today"), "26 12:00 to 27 00:00"),
+        (When("tomorrow"), "27 00:00 to 28 00:00"),
+        (When("saturday"), "26 12:00 to 27 00:00"),
+        (When("weekend"), "26 12:00 to 28 00:00"),
+        (When("sunday", part="evening"), "27 17:00 to 27 21:00"),
+        (When("monday", at=time(17)), "28 17:00 to 28 18:00"),
+        (When(after=time(18)), "26 18:00 to 27 00:00"),
+        (When("monday", before=time(11)), "28 00:00 to 28 11:00"),
+        # It is over, and they still want to see it.
+        (When("today", part="morning"), "26 08:00 to 26 12:00"),
+        (When("monday", part="afternoon", after=time(18)), "28 00:00 to 29 00:00"),
+    ],
+)
+def test_which_part_of_the_calendar(when, expected):
+    span = span_of(when, SATURDAY_NOON)
+    assert f"{span.start:%d %H:%M} to {span.end:%d %H:%M}" == expected

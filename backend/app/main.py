@@ -3,12 +3,16 @@
     uv run uvicorn app.main:app --reload
 """
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager, nullcontext, suppress
 
 from fastapi import FastAPI, HTTPException
 from psycopg.conninfo import conninfo_to_dict
 
+from app.calendar.api import router as calendar_router
+from app.calendar.calendars import GoogleCalendars
+from app.calendar.tokens import GoogleTokens, MemoryCalendarAccounts, PostgresCalendarAccounts
 from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
 from app.db.migrate import is_up_to_date
@@ -24,6 +28,7 @@ from app.features.nudges.api import router as nudges_router
 # Importing it also registers its executor with actions.
 from app.features.reminders import service as _reminders  # noqa: F401
 from app.features.reminders.api import router as reminders_router
+from app.features.reminders.mine import keep_reminding
 from app.scheduler.tick import start_scheduler, stop_scheduler
 from app.voice.dev import DemoDirectory, add_demo_users
 from app.voice.install import build_context, install_voice
@@ -47,6 +52,16 @@ def create_app(settings: Settings, voice: VoiceSettings) -> FastAPI:
     )
     circle = DemoDirectory(voice.demo_phone) if settings.has_demo_login else NoPeople()
 
+    context = build_context(voice, AccountDirectory(accounts, circle), pool)
+    google = None
+    if settings.google_client_id and settings.google_client_secret:
+        google = GoogleTokens(
+            settings.google_client_id,
+            settings.google_client_secret,
+            PostgresCalendarAccounts(pool) if pool else MemoryCalendarAccounts(),
+        )
+        context.calendars = GoogleCalendars(google.access_token, google.email)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if url and not is_up_to_date(url):
@@ -55,17 +70,23 @@ def create_app(settings: Settings, voice: VoiceSettings) -> FastAPI:
             if pool and settings.has_demo_login:
                 await add_demo_users(pool)
             scheduler = start_scheduler(settings)
+            reminding = asyncio.create_task(keep_reminding(context))
             try:
                 yield
             finally:
+                reminding.cancel()
+                with suppress(asyncio.CancelledError):
+                    await reminding
                 stop_scheduler(scheduler)
 
     app = FastAPI(title="Agara", lifespan=lifespan)
     app.state.settings = settings
     app.state.accounts = accounts
+    app.state.google = google
     install_error_handlers(app)
-    install_voice(app, build_context(voice, AccountDirectory(accounts, circle), pool), ready_user)
+    install_voice(app, context, ready_user)
     app.include_router(account_router)
+    app.include_router(calendar_router)
     app.include_router(actions_router)
     app.include_router(nudges_router)
     app.include_router(calls_router)

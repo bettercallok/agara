@@ -1,13 +1,16 @@
 """The chat: the person says something, their agent answers with a card, and a yes sends it."""
 
+import logging
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID, uuid5
 
-from app.agent.times import quiet_windows, times_to_offer, windows_for
-from app.agent.understand import Request, understand
+from app.agent.errands import understand_all
+from app.agent.times import quiet_windows, span_of, time_to_remind, times_to_offer, windows_for
+from app.agent.understand import Request
 from app.features.moments import service as moments
 from app.features.moments.models import Moment, expiry_of, now, without
+from app.features.reminders.store import Reminder
 from app.features.thoughts import service as thoughts
 from app.features.thoughts.models import Thought
 from app.voice.context import Person, VoiceContext
@@ -18,6 +21,7 @@ from app.voice.sarvam import DAILY_LIMIT, SpeechError
 
 from .inbox import tell
 from .models import (
+    CalendarCard,
     CallCard,
     Card,
     ChatMessage,
@@ -25,10 +29,14 @@ from .models import (
     MomentCard,
     NoTimesCard,
     PlanCard,
+    ReminderCard,
+    RemindersCard,
     ThoughtCard,
     WhoCard,
     WhyWho,
 )
+
+log = logging.getLogger("agara.chat")
 
 # Long enough to catch up, and short enough to say yes to.
 USUAL_MINUTES = 20
@@ -102,7 +110,7 @@ async def _open_request(
     if before:
         said = [m for m in said if m.created_at < before.created_at]
     answer = await ctx.chat.get(owner_id, _answer_id(said[-1])) if said else None
-    is_open = answer and isinstance(answer.card, WhoCard | PlanCard | NoTimesCard)
+    is_open = answer and isinstance(answer.card, WhoCard | PlanCard | NoTimesCard | ReminderCard)
     return answer.card.request if is_open else None
 
 
@@ -110,8 +118,6 @@ async def _answer(
     ctx: VoiceContext, mine: ChatMessage, earlier: Request | None
 ) -> tuple[ChatMessage, Card]:
     people = await ctx.directory.people(mine.owner_id)
-    if not people:
-        return mine, HelpCard(why="nobody_yet")
     voice_id = mine.id if mine.voice_path else None
     try:
         if mine.words is None:
@@ -120,11 +126,53 @@ async def _answer(
             raise SpeechError("no_key")
         profile = await ctx.directory.profile(mine.owner_id)
         here = now().astimezone(profile.time_zone)
-        request = await understand(ctx.reader, mine.words, people, here, earlier, voice_id)
+        request = await understand_all(ctx.reader, mine.words, people, here, earlier, voice_id)
     except SpeechError as error:
+        if not people:
+            return mine, HelpCard(why=_why(error))
         # The app still works without the AI: they tap a name, and we offer the usual times.
         return mine, WhoCard(why=_why(error), request=Request(voice_id=voice_id))
+    match request.intent:
+        case "remind":
+            return mine, await _remind(ctx, mine, request, here)
+        case "see_reminders":
+            return mine, RemindersCard()
+        case "see_calendar":
+            return mine, await _look_in_calendar(ctx, mine.owner_id, request, here)
+        case "something_else":
+            return mine, HelpCard(why="not_understood")
+    if not people:
+        return mine, HelpCard(why="nobody_yet")
     return mine, await _card_for(ctx, mine.owner_id, request)
+
+
+async def _remind(ctx: VoiceContext, mine: ChatMessage, request: Request, here: datetime) -> Card:
+    if request.in_minutes:
+        at = here + timedelta(minutes=request.in_minutes)
+    else:
+        at = time_to_remind(request.when, here)
+    if at and at <= here:
+        return HelpCard(why="time_passed")
+    # The ID comes from the message, so a resend does not add it twice.
+    reminder_id = request.reminder_id or uuid5(mine.id, "reminder")
+    await ctx.reminders.save(
+        Reminder(id=reminder_id, owner_id=mine.owner_id, what=request.remind_of, at=at)
+    )
+    still_open = request.model_copy(update={"reminder_id": reminder_id})
+    return ReminderCard(reminder_id=reminder_id, request=None if at else still_open)
+
+
+async def _look_in_calendar(
+    ctx: VoiceContext, owner_id: UUID, request: Request, here: datetime
+) -> Card:
+    span = span_of(request.when, here)
+    try:
+        events = await ctx.calendars.events(owner_id, span)
+    except Exception as error:  # noqa: BLE001
+        log.error("calendar read failed: %s", type(error).__name__)
+        return CalendarCard(state="unavailable", start=span.start, end=span.end)
+    state = "not_connected" if events is None else "found"
+    return CalendarCard(state=state, start=span.start, end=span.end, events=events or [])
 
 
 async def _listen(ctx: VoiceContext, mine: ChatMessage, people: list[Person]) -> ChatMessage:
@@ -142,8 +190,6 @@ def _why(error: SpeechError) -> WhyWho:
 
 
 async def _card_for(ctx: VoiceContext, owner_id: UUID, request: Request) -> Card:
-    if request.intent == "something_else":
-        return HelpCard(why="not_understood")
     person = request.person_id and await ctx.directory.person(owner_id, request.person_id)
     if not person:
         why = "not_in_circle" if request.name_said else "nobody_named"
@@ -172,7 +218,12 @@ async def _times(
     zone = profile.time_zone
     minutes = request.minutes or USUAL_MINUTES
     wished = windows_for(request.when, minutes, now().astimezone(zone))
-    free = await ctx.calendars.free(owner_id, wished)
+    try:
+        free = await ctx.calendars.free(owner_id, wished)
+    except Exception as error:  # noqa: BLE001
+        # They see the times before anything is sent, and it is checked again before booking.
+        log.error("calendar check failed: %s", type(error).__name__)
+        free = wished
     free = without(free, await moments.taken(ctx, owner_id))
     if profile.quiet_hours and not request.when.at:
         # A clock time they named themselves matters more than their usual quiet hours.

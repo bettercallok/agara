@@ -58,6 +58,36 @@ export interface ThoughtCard {
   thought_id: string | null;
 }
 
+export interface ReminderLine {
+  reminder_id: string;
+  what: string;
+  /** Null when they said no time. */
+  at: string | null;
+  state: "pending" | "fired" | "done" | "cancelled";
+}
+
+export interface ReminderCard extends ReminderLine {
+  kind: "reminder";
+  /** It is time. Otherwise it was only just kept. */
+  is_due: boolean;
+}
+
+export interface CalendarCard {
+  kind: "calendar";
+  state: "found" | "not_connected" | "unavailable";
+  start: string;
+  end: string;
+  events: { title: string; start: string; end: string; all_day: boolean }[];
+}
+
+export type HelpWhy =
+  | "not_understood"
+  | "nobody_yet"
+  | "time_passed"
+  | "not_heard"
+  | "no_answer"
+  | "daily_limit";
+
 export type Card =
   | WhoCard
   | PlanCard
@@ -65,7 +95,10 @@ export type Card =
   | CallCard
   | MomentCard
   | ThoughtCard
-  | { kind: "help"; why: "not_understood" | "nobody_yet" };
+  | ReminderCard
+  | { kind: "reminders"; reminders: ReminderLine[] }
+  | CalendarCard
+  | { kind: "help"; why: HelpWhy };
 
 export interface Message {
   id: string;

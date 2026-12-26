@@ -13,8 +13,10 @@ import {
   type ThoughtCard,
   type WhoCard,
 } from "./api";
+import { CalendarView } from "./CalendarView";
 import { MomentView } from "./MomentView";
 import { PlanView } from "./PlanView";
+import { ReminderList, ReminderView } from "./ReminderViews";
 
 interface AgentCardProps {
   message: Message;
@@ -55,7 +57,13 @@ export function AgentCard({ message, isSettledLater, onChanged }: AgentCardProps
       case "no_times":
         return <p>{words.noTimes(shown.nickname)}</p>;
       case "help":
-        return <p>{shown.why === "nobody_yet" ? words.nobodyYet : words.help}</p>;
+        return <p>{words.helpFor[shown.why]}</p>;
+      case "reminder":
+        return <ReminderView card={shown} isBusy={isBusy} run={run} />;
+      case "reminders":
+        return <ReminderList list={shown.reminders} isBusy={isBusy} run={run} />;
+      case "calendar":
+        return <CalendarView card={shown} />;
     }
   }
 

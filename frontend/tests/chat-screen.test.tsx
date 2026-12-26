@@ -280,3 +280,62 @@ test("what you just said is shown once, however long the agent thinks", async ()
   expect(screen.getAllByText("hello there")).toHaveLength(1);
   vi.useRealTimers();
 });
+
+test("a reminder shows when it will come, and can be removed", async () => {
+  const kept = {
+    kind: "reminder" as const,
+    reminder_id: "r1",
+    what: "buy medicine",
+    at: SUNDAY,
+    state: "pending" as const,
+    is_due: false,
+  };
+  const chat = serve([agent(kept)], {
+    "DELETE /v1/reminders/r1": () => {
+      chat.messages = [agent({ ...kept, state: "cancelled" })];
+      return new Response(null, { status: 204 });
+    },
+  });
+  render(<ChatScreen />);
+  await screen.findByText("buy medicine");
+  expect(screen.getByText(/Sunday.*7:00/)).toBeTruthy();
+  fireEvent.click(button("Remove"));
+  expect(await screen.findByRole("heading", { name: "Reminder removed" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+});
+
+test("a due reminder and the list can both be ticked off", async () => {
+  const line = { reminder_id: "r1", what: "call Amma", at: null, state: "fired" as const };
+  const chat = serve(
+    [
+      agent({ ...line, kind: "reminder", is_due: true }, "a1"),
+      agent({ kind: "reminders", reminders: [{ ...line, reminder_id: "r2", what: "pay rent" }] }, "a2"),
+    ],
+    {
+      "POST /v1/reminders/r1/done": () => new Response(null, { status: 204 }),
+      "POST /v1/reminders/r2/done": () => new Response(null, { status: 204 }),
+    },
+  );
+  render(<ChatScreen />);
+  fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+  await waitFor(() => expect(chat.calls).toContain("POST /v1/reminders/r1/done"));
+  fireEvent.click(button("Done: pay rent"));
+  await waitFor(() => expect(chat.calls).toContain("POST /v1/reminders/r2/done"));
+});
+
+test("the calendar lists the day, or says how to connect it", async () => {
+  const day = { kind: "calendar" as const, start: "2026-12-26T18:30:00Z", end: "2026-12-27T18:30:00Z" };
+  const dentist = { title: "Dentist", start: SUNDAY, end: "2026-12-27T14:30:00Z", all_day: false };
+  serve([
+    agent({ ...day, state: "found", events: [dentist, { ...dentist, title: "", all_day: true }] }, "a1"),
+    agent({ ...day, state: "found", events: [] }, "a2"),
+    agent({ ...day, state: "not_connected", events: [] }, "a3"),
+  ]);
+  render(<ChatScreen />);
+  expect(await screen.findByText("Dentist")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Sunday, 27 December" })).toBeTruthy();
+  expect(screen.getByText("7:00 pm – 8:00 pm")).toBeTruthy();
+  expect(screen.getByText("All day")).toBeTruthy();
+  expect(screen.getByText("Nothing in your calendar: Sunday, 27 December")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Connect it in Settings" })).toBeTruthy();
+});

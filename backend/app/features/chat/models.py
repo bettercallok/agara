@@ -12,12 +12,18 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.understand import Intent, Request
+from app.calendar.events import CalendarEvent
 from app.features.moments.models import Way, now
+from app.features.reminders.store import State as ReminderState
 from app.features.thoughts.models import SeenThought
 
 Author = Literal["me", "agent"]
 # Why the agent asks who is meant.
 WhyWho = Literal["nobody_named", "not_in_circle", "not_heard", "no_answer", "daily_limit"]
+# The last three are for someone with no people yet, who can't tap a name instead.
+WhyHelp = Literal[
+    "not_understood", "nobody_yet", "time_passed", "not_heard", "no_answer", "daily_limit"
+]
 
 
 class _Kept(BaseModel):
@@ -76,11 +82,47 @@ class HelpCard(_Kept):
     """What the agent can do, for anything it can't."""
 
     kind: Literal["help"] = "help"
-    why: Literal["not_understood", "nobody_yet"]
+    why: WhyHelp
+
+
+class ReminderCard(_Kept):
+    """One reminder: just kept, or due now."""
+
+    kind: Literal["reminder"] = "reminder"
+    reminder_id: UUID
+    is_due: bool = False
+    # Only when they said no time. "Tomorrow at 6" then still makes sense.
+    request: Request | None = None
+
+
+class RemindersCard(_Kept):
+    """Everything on their list, as it is now."""
+
+    kind: Literal["reminders"] = "reminders"
+
+
+class CalendarCard(_Kept):
+    """What was in their own calendar when they asked. Asking Google each time the chat loads
+    would be slow, and would change what they were told."""
+
+    kind: Literal["calendar"] = "calendar"
+    state: Literal["found", "not_connected", "unavailable"]
+    start: datetime
+    end: datetime
+    events: list[CalendarEvent] = []
 
 
 Card = Annotated[
-    WhoCard | PlanCard | NoTimesCard | CallCard | MomentCard | ThoughtCard | HelpCard,
+    WhoCard
+    | PlanCard
+    | NoTimesCard
+    | CallCard
+    | MomentCard
+    | ThoughtCard
+    | HelpCard
+    | ReminderCard
+    | RemindersCard
+    | CalendarCard,
     Field(discriminator="kind"),
 ]
 
@@ -169,11 +211,37 @@ class ThoughtCardOut(BaseModel):
 
 class HelpOut(BaseModel):
     kind: Literal["help"] = "help"
-    why: Literal["not_understood", "nobody_yet"]
+    why: WhyHelp
+
+
+class ReminderLine(BaseModel):
+    reminder_id: UUID
+    what: str
+    at: datetime | None
+    state: ReminderState
+
+
+class ReminderOut(ReminderLine):
+    kind: Literal["reminder"] = "reminder"
+    is_due: bool
+
+
+class RemindersOut(BaseModel):
+    kind: Literal["reminders"] = "reminders"
+    reminders: list[ReminderLine]
 
 
 CardOut = Annotated[
-    WhoOut | PlanOut | NoTimesOut | CallOut | MomentOut | ThoughtCardOut | HelpOut,
+    WhoOut
+    | PlanOut
+    | NoTimesOut
+    | CallOut
+    | MomentOut
+    | ThoughtCardOut
+    | HelpOut
+    | ReminderOut
+    | RemindersOut
+    | CalendarCard,
     Field(discriminator="kind"),
 ]
 
