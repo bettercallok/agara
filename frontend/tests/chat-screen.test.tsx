@@ -33,6 +33,7 @@ const moment = (changes: Partial<MomentCard> = {}): MomentCard => ({
   round: 1,
   is_again: false,
   agent_may_agree: false,
+  moved_from: null,
   options: TIMES,
   chosen_start: null,
   join_url: null,
@@ -254,6 +255,44 @@ test("the asker sees new times, and can look later when none are left", async ()
   fireEvent.click(await screen.findByRole("button", { name: "Try later days" }));
   await screen.findByText("I've offered Riya other times:");
   expect(screen.getAllByRole("listitem").some((item) => /28 December/.test(item.textContent ?? ""))).toBe(true);
+});
+
+test("moving a call shows the new times, and changes it only after a yes", async () => {
+  const chat = serve([agent({ kind: "move", nickname: "Riya", start: SUNDAY, options: [MONDAY] })], {
+    "POST /v1/chat/messages/a1/yes": () => {
+      chat.messages = [agent(moment({ round: 2, is_again: true, moved_from: SUNDAY }))];
+      return json(chat.messages[0]);
+    },
+  });
+  render(<ChatScreen />);
+  await screen.findByText("Move your call with Riya?");
+  expect(screen.getByText(/^Agreed now: Sunday/)).toBeTruthy();
+  fireEvent.click(button("Yes, change it"));
+  await screen.findByText(/The call on Sunday.* is off\./);
+  expect(chat.bodies).toEqual([{ words: null }]);
+});
+
+test("cancelling asks first, and says so afterwards", async () => {
+  const chat = serve([agent({ kind: "cancel", nickname: "Dadi", has_app: false, start: SUNDAY })], {
+    "POST /v1/chat/messages/a1/yes": () => {
+      chat.messages = [
+        agent(moment({ nickname: "Dadi", state: "cancelled", moved_from: SUNDAY, options: [] })),
+      ];
+      return json(chat.messages[0]);
+    },
+  });
+  render(<ChatScreen />);
+  await screen.findByText("Cancel your call with Dadi?");
+  expect(screen.getByText(/please let them know yourself/)).toBeTruthy();
+  fireEvent.click(button("Yes, cancel it"));
+  await screen.findByText("Your call with Dadi is cancelled");
+});
+
+test("when no other time fits, the agreed one stands", async () => {
+  serve([agent({ kind: "move", nickname: "Riya", start: SUNDAY, options: [] })]);
+  render(<ChatScreen />);
+  await screen.findByText(/is still on/);
+  expect(screen.queryByRole("button", { name: "Yes, change it" })).toBeNull();
 });
 
 test("a WhatsApp link is only made when it is asked for", async () => {

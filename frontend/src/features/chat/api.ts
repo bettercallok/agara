@@ -42,7 +42,9 @@ export interface MomentCard {
   minutes: number;
   way: "meet" | "phone";
   /** out_of_times: nothing left suits both, and the asker can let the agents look further. */
-  state: "asking" | "agreed" | "none_suited" | "out_of_times" | "over";
+  state: "asking" | "agreed" | "none_suited" | "out_of_times" | "cancelled" | "over";
+  /** The agreed time that was given up, when the call was moved or cancelled. */
+  moved_from: string | null;
   /** Goes up each time the agents offer new times. */
   round: number;
   /** Other times were turned down before these. */
@@ -54,6 +56,23 @@ export interface MomentCard {
   join_url: string | null;
   thought: ThoughtView | null;
   thought_id: string | null;
+}
+
+/** Other times for a call. The agreed time stands until they say yes. */
+export interface MoveCard {
+  kind: "move";
+  nickname: string;
+  /** The agreed time. Null while they are still being asked. */
+  start: string | null;
+  /** Empty when nothing else suits both. */
+  options: string[];
+}
+
+export interface CancelCard {
+  kind: "cancel";
+  nickname: string;
+  has_app: boolean;
+  start: string | null;
 }
 
 export interface ThoughtCard {
@@ -93,7 +112,9 @@ export type HelpWhy =
   | "time_passed"
   | "not_heard"
   | "no_answer"
-  | "daily_limit";
+  | "daily_limit"
+  | "no_call"
+  | "left_alone";
 
 export type Card =
   | WhoCard
@@ -101,6 +122,8 @@ export type Card =
   | { kind: "no_times"; nickname: string }
   | CallCard
   | MomentCard
+  | MoveCard
+  | CancelCard
   | ThoughtCard
   | ReminderCard
   | { kind: "reminders"; reminders: ReminderLine[] }

@@ -22,8 +22,19 @@ interface MomentViewProps {
 
 /** A request to talk, from the first question to the link both people join with. */
 export function MomentView({ messageId, card, isBusy, run }: MomentViewProps) {
-  const words = useWords().chat;
+  const { chat: words, locale } = useWords();
   const { nickname } = card;
+  const isOff = card.moved_from && <p>{words.isOff(whenOf(card.moved_from, locale))}</p>;
+  if (card.state === "cancelled") {
+    return (
+      <>
+        <h2 className="card__title">
+          {card.moved_from ? words.cancelled(nickname) : words.stopped(nickname)}
+        </h2>
+        {isOff}
+      </>
+    );
+  }
   if (card.state === "agreed") return <Agreed card={card} isBusy={isBusy} run={run} />;
   if (card.state === "over") return <h2 className="card__title">{words.over}</h2>;
   if (card.state === "none_suited") {
@@ -53,6 +64,7 @@ export function MomentView({ messageId, card, isBusy, run }: MomentViewProps) {
             ? words.askedAgain(nickname)
             : words.asked(nickname)}
       </h2>
+      {isOff}
       {card.is_again && <Times options={card.options} />}
       <p>{words.askedBody}</p>
       {!card.has_app && card.thought_id && (
@@ -62,7 +74,7 @@ export function MomentView({ messageId, card, isBusy, run }: MomentViewProps) {
   );
 }
 
-function Times({ options }: { options: string[] }) {
+export function Times({ options }: { options: string[] }) {
   const { locale } = useWords();
   return (
     <ul className="card__times">
@@ -75,10 +87,11 @@ function Times({ options }: { options: string[] }) {
 
 /** Nothing is left that suits both. Only the asker can say where else to look. */
 function OutOfTimes({ card, isBusy, run }: Omit<MomentViewProps, "messageId">) {
-  const words = useWords().chat;
+  const { chat: words, locale } = useWords();
   return (
     <>
       <h2 className="card__title">{words.outOfTimes(card.nickname)}</h2>
+      {card.moved_from && <p>{words.isOff(whenOf(card.moved_from, locale))}</p>}
       <p>{card.is_mine ? words.outOfTimesBody : words.waitForLater(card.nickname)}</p>
       {card.is_mine && (
         <button
@@ -95,7 +108,7 @@ function OutOfTimes({ card, isBusy, run }: Omit<MomentViewProps, "messageId">) {
 }
 
 function Question({ messageId, card, isBusy, run }: MomentViewProps) {
-  const words = useWords().chat;
+  const { chat: words, locale } = useWords();
   const { thought } = card;
   const load = useCallback(async () => {
     const fresh = (await getMessage(messageId)).card;
@@ -109,6 +122,7 @@ function Question({ messageId, card, isBusy, run }: MomentViewProps) {
           ? words.otherTimes(card.nickname, card.minutes)
           : words.wantsToTalk(card.nickname, card.minutes)}
       </h2>
+      {card.moved_from && <p>{words.isOff(whenOf(card.moved_from, locale))}</p>}
       {thought && !card.is_again && <Received initial={thought} from={card.nickname} load={load} />}
       <TimeButtons
         options={card.options}
